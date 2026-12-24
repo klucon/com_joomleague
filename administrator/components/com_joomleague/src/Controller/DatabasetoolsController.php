@@ -18,12 +18,12 @@ final class DatabasetoolsController extends BaseController
 		if (!$this->app->getIdentity()->authorise('joomleague.database.export', 'com_joomleague')) throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'), 403);
 		$tables = array_values(array_filter((array) $this->input->post->get('tables', [], 'array'), 'is_string'));
 		if ($this->input->post->getBool('export_all')) $tables = array_column($this->getModel('Databasetools')->getTables(), 'name');
-		$sql = $this->getModel('Databasetools')->export($tables);
+		$sql = $this->getModel('Databasetools')->export($tables, $this->app->getIdentity()->authorise('core.admin', 'com_joomleague'));
 		$filename = 'com_joomleague_tables_' . gmdate('Ymd-His') . '.sql';
 		$this->app->setHeader('Content-Type', 'application/sql; charset=utf-8', true)
 			->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"', true)
 			->setHeader('Content-Length', (string) strlen($sql), true)
-			->setHeader('Cache-Control', 'must-revalidate', true)
+			->setHeader('Cache-Control', 'private, no-store', true)
 			->sendHeaders();
 		echo $sql;
 		$this->app->close();

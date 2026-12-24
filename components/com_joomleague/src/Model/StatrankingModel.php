@@ -29,7 +29,10 @@ final class StatrankingModel extends BaseDatabaseModel
 		try {
 			$levels = Factory::getApplication()->getIdentity()->getAuthorisedViewLevels();
 			$code = trim((string) $this->getState('statistic_code')) ?: null;
-			return (new StatisticRankingReader(Factory::getContainer()->get(DatabaseInterface::class)))->forProject($projectId, $code, 100, $levels);
+			$db = Factory::getContainer()->get(DatabaseInterface::class);
+			$reader = new StatisticRankingReader($db);
+			return \Joomleague\Component\Joomleague\Site\Service\RankingPage::build($db, $projectId, $code, 'statranking', 'statistic_code',
+				static fn(?string $selected, int $limit): array => $reader->forProject($projectId, $selected, $limit, $levels));
 		} catch (\Throwable) {
 			return ['error' => 'COM_JOOMLEAGUE_STATRANKING_UNAVAILABLE'];
 		}

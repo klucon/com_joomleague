@@ -21,6 +21,7 @@
 	</fieldset>
 	<fieldset name="description" label="JGLOBAL_DESCRIPTION">
 		<field name="description" type="editor" label="JGLOBAL_DESCRIPTION" description="COM_JOOMLEAGUE_FIELD_TEAM_DESCRIPTION_DESC" filter="safehtml" buttons="true" />
+		<field name="notes" type="textarea" label="COM_JOOMLEAGUE_FIELD_TEAM_NOTES_LABEL" description="COM_JOOMLEAGUE_FIELD_TEAM_NOTES_DESC" rows="6" filter="string" />
 	</fieldset>
 	<fieldset name="publishing" label="JGLOBAL_FIELDSET_PUBLISHING">
 		<field name="published" type="status" label="JSTATUS" description="COM_JOOMLEAGUE_FIELD_PUBLISHED_DESC" default="1" />

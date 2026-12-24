@@ -23,7 +23,9 @@ final class ProjectrulesModel extends FormModel
 	public function getProject(int $projectId): object
 	{
 		$project = (new ProjectContextRepository($this->getDatabase()))->get($projectId);
-		(new ProjectRuleValidator())->validateProfileSchema($project->profile);
+		$validator = new ProjectRuleValidator();
+		$validator->validateProfileSchema($project->profile);
+		$project->profile = $validator->editableProfile($project->profile);
 		return $project;
 	}
 
@@ -58,7 +60,9 @@ final class ProjectrulesModel extends FormModel
 			$form->setValue($key . '_value', 'rules', $this->formatValue($value));
 			$label = isset($definition['name_key']) ? Text::_($definition['name_key']) : $this->humanizePointer($pointer);
 			if (isset($definition['enum_label_prefix'])) $default = Text::_($definition['enum_label_prefix'] . strtoupper((string) $default));
-			$this->ruleFields[] = ['pointer' => $pointer, 'label' => $label, 'description' => Text::sprintf('COM_JOOMLEAGUE_PROJECTRULES_RULE_DESC', $label), 'default' => $default, 'enabled_field' => $form->getField($key . '_enabled', 'rules'), 'value_field' => $form->getField($key . '_value', 'rules')];
+			$description = isset($definition['description_key']) ? Text::_($definition['description_key'])
+				: Text::sprintf('COM_JOOMLEAGUE_PROJECTRULES_RULE_DESC', $label);
+			$this->ruleFields[] = ['pointer' => $pointer, 'label' => $label, 'description' => $description, 'default' => $default, 'enabled_field' => $form->getField($key . '_enabled', 'rules'), 'value_field' => $form->getField($key . '_value', 'rules')];
 		}
 		return $form;
 	}

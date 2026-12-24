@@ -52,7 +52,7 @@ final class MediaPathResolver
 	{
 		foreach ($paths as $value) {
 			$path = explode('#joomlaImage://', trim((string) $value), 2)[0];
-			if ($path === '' || (!$allowPlaceholder && preg_match('~(?:^|/)placeholders?/|(?:^|/)placeholder[^/]*$~i', $path))) continue;
+			if ($path === '' || (!$allowPlaceholder && preg_match('~(?:^|/)placeholder[^/]*$~i', $path))) continue;
 			if (preg_match('~^https?://~i', $path)) {
 				if (filter_var($path, FILTER_VALIDATE_URL) && !preg_match('/[\x00-\x20\x7f]/', $path)
 					&& parse_url($path, PHP_URL_USER) === null && parse_url($path, PHP_URL_PASS) === null) return $path;

@@ -147,8 +147,15 @@ final class MatchResultRepository
 			$participantIds = $this->participantIds($matchId);
 			if ($beforeReplace !== null) $beforeReplace($lockedMatch);
 			$result = $this->validator->validate($context['profile'], $participantIds, $payload);
-			if (isset($context['profile']['match']['encounter'])) {
+			$encounter = isset($context['profile']['match']['encounter']);
+			if ($encounter) {
 				(new TeamEncounterRepository($this->database))->replace($matchId, $participantIds, $context['profile']['match']['encounter'], $payload, $result, $actorId);
+			}
+			$resultMatchId = $matchId;
+			$query = $this->database->getQuery(true)->select('1')->from($this->database->quoteName('#__joomleague_match_result'))
+				->where('match_id = :matchId')->where('(standings_contributions_json IS NOT NULL OR standings_contributions_version IS NOT NULL)')
+				->bind(':matchId', $resultMatchId, ParameterType::INTEGER);
+			if ($encounter || (int) $this->database->setQuery($query)->loadResult() === 1) {
 				$query = $this->database->getQuery(true)->update($this->database->quoteName('#__joomleague_standing_freshness'))->set('is_dirty = 1')->where('project_id = :project')->bind(':project', $project, ParameterType::INTEGER);
 				$this->database->setQuery($query)->execute();
 				$query = $this->database->getQuery(true)->delete($this->database->quoteName('#__joomleague_standing_current'))->where('project_id = :project')->bind(':project', $project, ParameterType::INTEGER);
@@ -189,6 +196,7 @@ final class MatchResultRepository
 	/** @param array<string,mixed> $result */
 	private function insertResult(int $matchId, array $result, int $actorId): int
 	{
+		// Explicit standings data belongs to the result revision being replaced, not the editor payload.
 		$uuid = UuidFactory::v4(); $metadata = $this->metadataJson($result['metadata']);
 		$query = $this->database->getQuery(true)->insert($this->database->quoteName('#__joomleague_match_result'))->columns($this->database->quoteName(['uuid','match_id','result_type','status_code','outcome_code','finalized_at','notes','metadata_json','created_by']))
 			->values(':uuid,:matchId,:resultType,:statusCode,:outcomeCode,:finalizedAt,:notes,:metadata,:actorId')->bind(':uuid',$uuid)->bind(':matchId',$matchId,ParameterType::INTEGER)->bind(':resultType',$result['result_type'])->bind(':statusCode',$result['status_code'])->bind(':outcomeCode',$result['outcome_code'])->bind(':finalizedAt',$result['finalized_at'])->bind(':notes',$result['notes'])->bind(':metadata',$metadata)->bind(':actorId',$actorId,ParameterType::INTEGER);

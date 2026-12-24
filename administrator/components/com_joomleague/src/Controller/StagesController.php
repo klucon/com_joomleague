@@ -10,6 +10,10 @@ use Joomla\CMS\MVC\Controller\AdminController;
 
 final class StagesController extends AdminController
 {
+	use ListScopeRedirect;
+
+	protected const LIST_SCOPE = ['project_id'];
+
 	protected $text_prefix = 'COM_JOOMLEAGUE_STAGES';
 
 	public function getModel($name = 'Stage', $prefix = 'Administrator', $config = ['ignore_request' => true])

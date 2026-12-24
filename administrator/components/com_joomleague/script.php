@@ -23,15 +23,18 @@ final class Com_JoomleagueInstallerScript
 	private const SCHEMA_TABLES = [
 		'sport_profile', 'sport_profile_version', 'sport_category', 'sport_category_lock', 'sport_profile_category', 'sport_variant', 'sport_variant_version', 'sport_type', 'sport_position', 'event_type', 'statistic',
 		'position_event_type', 'position_statistic', 'profile_template_config', 'competition', 'season', 'project',
-		'project_stage', 'project_round', 'project_rule_config', 'project_template_config', 'project_profile_migration', 'club', 'venue', 'team',
-		'organization_name_history', 'organization_media_history', 'person', 'project_entry', 'stage_entry',
+		'project_stage', 'project_round', 'project_rule_config', 'project_template_config', 'project_legacy_template', 'project_profile_migration', 'club', 'venue', 'team',
+		'project_favorite_team', 'organization_name_history', 'organization_media_history', 'person', 'project_entry', 'stage_entry', 'project_group', 'group_entry',
+		'project_bracket', 'bracket_node', 'bracket_match',
 		'project_match', 'match_participant', 'match_result', 'match_score_segment', 'match_score_value',
-		'project_entry_member', 'match_lineup_member', 'match_lineup_change', 'project_actor_role',
+		'match_score_observation',
+		'project_entry_member', 'entry_member_status', 'match_lineup_member', 'match_lineup_change', 'project_actor_role',
 		'match_duel', 'match_duel_member', 'match_encounter_revision',
 		'match_actor_role', 'match_actor_role_change', 'match_event', 'match_statistic_value', 'standing_adjustment', 'standing_snapshot',
 		'standing_snapshot_row', 'standing_current', 'standing_freshness', 'stage_transition', 'stage_transition_run',
 		'stage_transition_assignment', 'schedule_generation', 'schedule_generation_match', 'migration_batch',
 		'migration_record', 'migration_issue',
+		'prediction_game', 'prediction_member', 'prediction_project', 'prediction_result', 'prediction_template', 'prediction_admin',
 	];
 
 	private const OBSOLETE_ADMIN_FILES = [
@@ -185,7 +188,7 @@ final class Com_JoomleagueInstallerScript
 		$app->bootComponent('com_joomleague');
 		$report = (new \Joomleague\Component\Joomleague\Administrator\Service\LegacyFootballResultRepair(
 			Factory::getContainer()->get(DatabaseInterface::class)
-		))->repairImportedResults($app->getIdentity());
+		))->repairImportedResultsAsSystem();
 		if ($report['repaired'] !== [] || $report['skipped'] !== []) {
 			$app->enqueueMessage(Text::sprintf('COM_JOOMLEAGUE_INSTALL_LEGACY_RESULTS_REPAIRED', count($report['repaired']), count($report['skipped'])), $report['skipped'] === [] ? 'message' : 'warning');
 			\Joomla\CMS\Log\Log::addLogger(['text_file' => 'joomleague-result-repair.php'], \Joomla\CMS\Log\Log::ALL, ['com_joomleague.result_repair']);

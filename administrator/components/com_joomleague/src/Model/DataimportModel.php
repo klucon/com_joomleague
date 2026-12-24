@@ -12,8 +12,8 @@ use Joomleague\Component\Joomleague\Administrator\Service\SqlDataExchangeService
 final class DataimportModel extends BaseDatabaseModel
 {
 	/** @return array{executed: int, skipped: int} */
-	public function import(string $sql): array
+	public function import(string $sql, bool $allowPrivateContacts = false): array
 	{
-		return (new SqlDataExchangeService($this->getDatabase(), JPATH_ADMINISTRATOR . '/components/com_joomleague'))->import($sql);
+		return (new SqlDataExchangeService($this->getDatabase(), JPATH_ADMINISTRATOR . '/components/com_joomleague'))->import($sql, $allowPrivateContacts);
 	}
 }

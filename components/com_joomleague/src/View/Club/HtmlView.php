@@ -37,6 +37,7 @@ final class HtmlView extends BaseHtmlView
 			$item = $this->club['club'];
 			$clubLogo = $item->logo;
 			$item->logo = \Joomleague\Component\Joomleague\Site\Service\MediaResolver::image('club', $clubLogo);
+			$item->logo_small = trim((string) ($item->logo_small ?? '')) !== '' ? \Joomleague\Component\Joomleague\Site\Service\MediaResolver::image('', $item->logo_small) : '';
 			foreach ($this->club['teams'] as $team) {
 				$team->logo = \Joomleague\Component\Joomleague\Site\Service\MediaResolver::image('team', $team->logo, $clubLogo, $team->picture);
 				$team->picture = \Joomleague\Component\Joomleague\Site\Service\MediaResolver::image('', $team->picture);

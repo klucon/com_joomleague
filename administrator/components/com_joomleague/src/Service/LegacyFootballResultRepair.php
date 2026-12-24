@@ -16,6 +16,20 @@ final class LegacyFootballResultRepair
 
     public function repairImportedResults(User $actor): array
     {
+        return $this->repairAll($actor);
+    }
+
+    /**
+     * Repair run by the Joomla installer during an update, also from the CLI where no user is signed in. Joomla has
+     * already checked the installer permission; changes are recorded with user ID 0.
+     */
+    public function repairImportedResultsAsSystem(): array
+    {
+        return $this->repairAll(null);
+    }
+
+    private function repairAll(?User $actor): array
+    {
         $report = ['repaired' => [], 'skipped' => [], 'quarantined' => []];
         $lastId = 0;
         do {
@@ -27,13 +41,13 @@ final class LegacyFootballResultRepair
                 $source = json_decode((string) ($row['metadata_json'] ?? ''), true)['legacy'] ?? null;
                 if (!is_array($source)) continue;
                 if (!LegacyFootballResultMapping::affected($source)) continue;
-                $plan = $this->preview($lastId, $actor, true);
+                $plan = $this->plan($lastId, $actor, true);
                 if ($plan['status'] === 'already_repaired') continue;
                 if ($plan['status'] !== 'candidate') {
                     $report['skipped'][$lastId] = $plan['reason'] ?? $plan['status'];
                     continue;
                 }
-                $this->apply($lastId, $plan['revision'], $actor, true);
+                $this->store($lastId, $plan['revision'], $actor, true);
                 if (isset($plan['review_reason'])) {
                     $report['quarantined'][] = $lastId;
                     $report['skipped'][$lastId] = 'legacy_result_requires_review: ' . $plan['review_reason'];
@@ -45,7 +59,13 @@ final class LegacyFootballResultRepair
 
     public function preview(int $matchId, User $actor, bool $overwriteResult = false): array
     {
-        if ((int) $actor->id < 1 || $actor->block || !$actor->authorise('core.admin', 'com_joomleague')) throw new \RuntimeException('Active component administrator required.');
+        return $this->plan($matchId, $actor, $overwriteResult);
+    }
+
+    /** A null actor is the system (installer update only, see repairImportedResultsAsSystem). */
+    private function plan(int $matchId, ?User $actor, bool $overwriteResult): array
+    {
+        if ($actor !== null && ((int) $actor->id < 1 || $actor->block || !$actor->authorise('core.admin', 'com_joomleague'))) throw new \RuntimeException('Active component administrator required.');
         if ($matchId < 1) throw new \InvalidArgumentException('Invalid match ID.');
         $row = $this->db->setQuery($this->db->getQuery(true)->select(['m.*', 'p.profile_version_id', 'p.metadata_json AS project_metadata_json', 'v.payload_json', 'v.payload_checksum'])
             ->from($this->db->quoteName('#__joomleague_project_match', 'm'))
@@ -103,20 +123,26 @@ final class LegacyFootballResultRepair
 
     public function apply(int $matchId, string $expectedRevision, User $actor, bool $overwriteResult = false): int
     {
+        return $this->store($matchId, $expectedRevision, $actor, $overwriteResult);
+    }
+
+    private function store(int $matchId, string $expectedRevision, ?User $actor, bool $overwriteResult): int
+    {
         if (preg_match('/^[a-f0-9]{64}$/D', $expectedRevision) !== 1) throw new \InvalidArgumentException('Expected preview revision required.');
-        $plan = $this->preview($matchId, $actor, $overwriteResult);
+        $plan = $this->plan($matchId, $actor, $overwriteResult);
         if ($plan['status'] !== 'candidate' || !hash_equals($plan['revision'], $expectedRevision)) throw new \RuntimeException('Repair conflict; obtain a new preview.');
-        $resultId = (new MatchResultRepository($this->db))->replace($matchId, $plan['payload'], (int) $actor->id, function (array $match) use ($matchId, $expectedRevision, $actor, $overwriteResult): void {
+        $actorId = $actor === null ? 0 : (int) $actor->id;
+        $resultId = (new MatchResultRepository($this->db))->replace($matchId, $plan['payload'], $actorId, function (array $match) use ($matchId, $expectedRevision, $actor, $actorId, $overwriteResult): void {
             // Executed after the native repository locks the project and match.
-            $locked = $this->preview($matchId, $actor, $overwriteResult);
+            $locked = $this->plan($matchId, $actor, $overwriteResult);
             if ($locked['status'] !== 'candidate' || !hash_equals($expectedRevision, $locked['revision'])) throw new \RuntimeException('Result changed after preview.');
-            if ((int) $match['checked_out'] !== 0 && (int) $match['checked_out'] !== (int) $actor->id) throw new \RuntimeException('Match is checked out by another user.');
+            if ((int) $match['checked_out'] !== 0 && (int) $match['checked_out'] !== $actorId) throw new \RuntimeException('Match is checked out by another user.');
             $projectId = (int) $match['project_id'];
             $this->db->setQuery('UPDATE ' . $this->db->quoteName('#__joomleague_standing_freshness') . ' SET is_dirty=1 WHERE project_id=' . $projectId)->execute();
             $this->db->setQuery('DELETE FROM ' . $this->db->quoteName('#__joomleague_standing_current') . ' WHERE project_id=' . $projectId)->execute();
         });
         $context = (new MatchProjectResolver($this->db))->resolveMatchContext($matchId);
-        (new StandingsCascadeTrigger($this->db))->trigger($context['project_id'], $context['stage_id'], (int) $actor->id);
+        (new StandingsCascadeTrigger($this->db))->trigger($context['project_id'], $context['stage_id'], $actorId);
         return $resultId;
     }
 

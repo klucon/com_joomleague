@@ -20,6 +20,7 @@ use Joomla\CMS\Router\Route;
 use Joomla\CMS\Factory;
 use Joomla\Database\DatabaseInterface;
 use Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider;
+use Joomleague\Component\Joomleague\Site\Service\ResultsPagePresentation;
 use Joomleague\Component\Joomleague\Site\Service\SeoMetadata;
 use Joomleague\Component\Joomleague\Site\Service\PublicViewGuard;
 
@@ -29,6 +30,7 @@ final class HtmlView extends BaseHtmlView
     public array $results = [];
 	/** @var array<string,mixed> */
 	public array $templateConfig = [];
+	public array $overallConfig = [];
 	public bool $raceResults = false;
 
     public function display($tpl = null): void
@@ -38,6 +40,7 @@ final class HtmlView extends BaseHtmlView
 		if (isset($this->results['project'])) {
 			$provider = new ProjectTemplateProvider(Factory::getContainer()->get(DatabaseInterface::class));
 			$projectId = (int) $this->results['project']->id;
+			$this->overallConfig = $provider->resolve($projectId, 'overall');
 			$code = $provider->supports($projectId, 'race_results') ? 'race_results' : 'results';
 			$this->raceResults = $code === 'race_results';
 			$this->templateConfig = $provider->resolve($projectId, $code);
@@ -47,6 +50,15 @@ final class HtmlView extends BaseHtmlView
 					$secondDate = (string) ($second['items'][0]->scheduled_start ?? '9999-12-31');
 					return $firstDate <=> $secondDate;
 				});
+			}
+			if ($code === 'results' && !isset($this->results['error'])) {
+				$this->results = (new ResultsPagePresentation(Factory::getContainer()->get(DatabaseInterface::class)))->apply($this->results, $this->templateConfig,
+					Factory::getApplication()->getInput()->getInt('round_id', 0), new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+				$assets = $this->getDocument()->getWebAssetManager();
+				$assets->useStyle('com_joomleague.results');
+				if (($this->templateConfig['results_show_events'] ?? false) && ($this->templateConfig['results_event_icons'] ?? true)) {
+					$assets->registerAndUseStyle('com_joomleague.event-icons', 'system/joomla-fontawesome.min.css');
+				}
 			}
 		}
 
@@ -59,6 +71,7 @@ final class HtmlView extends BaseHtmlView
 			$stageId = Factory::getApplication()->getInput()->getInt('stage_id', 0);
 			$route = 'index.php?option=com_joomleague&view=results&project_id=' . (int) $project->id;
 			if ($stageId > 0) $route .= '&stage_id=' . $stageId;
+			if (!empty($this->results['group'])) $route .= '&group_id=' . (int) $this->results['group']->id;
 			(new SeoMetadata())->apply($this->getDocument(), $title, Route::_($route, false, Route::TLS_IGNORE, true), Text::sprintf('COM_JOOMLEAGUE_RESULTS_META_DESCRIPTION', $project->name));
 		} else {
 			$this->getDocument()->setTitle($title);

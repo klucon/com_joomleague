@@ -105,7 +105,8 @@ final class ProjectNavigationReader
 			'personnel' => $counts['personnel'] > 0,
 			'program' => $counts['program'] > 0,
 			'standings' => is_array($profile) && isset($profile['standings']) && is_array($profile['standings']),
-			'bracket_stage_id' => $this->findBracketStage($projectId),
+			// Database drivers may normalize bound integer references to strings.
+			'bracket_stage_id' => $this->findBracketStage((int) $projectId),
 			'statistics_overview' => $counts['statistics'] > 0 || $counts['events'] > 0,
 			'result_matrix' => $counts['results'] > 0 && is_array($profile) && (string) ($profile['contest']['type'] ?? '') === 'head_to_head',
 			'comparison' => $counts['entries'] > 1 && $counts['results'] > 0,

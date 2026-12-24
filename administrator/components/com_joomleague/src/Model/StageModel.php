@@ -16,6 +16,7 @@ use Joomla\CMS\User\CurrentUserInterface;
 use Joomla\CMS\User\CurrentUserTrait;
 use Joomla\Database\ParameterType;
 use Joomleague\Component\Joomleague\Administrator\Service\ProjectContextRepository;
+use Joomleague\Component\Joomleague\Domain\Service\StandingsFreshnessState;
 use Joomleague\Component\Joomleague\Administrator\Service\StandingsCascadeTrigger;
 use Joomleague\Component\Joomleague\Administrator\Service\StageEncounterRules;
 use Joomleague\Component\Joomleague\Domain\Service\CanonicalJson;
@@ -122,7 +123,27 @@ final class StageModel extends AdminModel implements CurrentUserInterface
 	public function delete(&$pks): bool
 	{
 		$contexts = $this->standingsContexts((array) $pks);
-		$result = parent::delete($pks);
+		$db = $this->getDatabase();
+		$db->transactionStart(true);
+		$statementGuard = null;
+		try {
+			$statementGuard = \Joomleague\Component\Joomleague\Administrator\Service\PostgresqlStatementGuard::attach($db);
+			$projectIds = array_values(array_unique(array_column($contexts, 0)));
+			sort($projectIds, SORT_NUMERIC);
+			$locks = new StandingsFreshnessState($db);
+			foreach ($projectIds as $projectId) $locks->lockProject($projectId);
+			$result = parent::delete($pks);
+			if (!$result) {
+				$db->transactionRollback(true);
+				return false;
+			}
+			$db->transactionCommit(true);
+		} catch (\Throwable $error) {
+			$db->transactionRollback(true);
+			throw $error;
+		} finally {
+			$statementGuard?->detach($db);
+		}
 		if ($result) $this->refreshStandings($contexts);
 		return $result;
 	}
@@ -188,7 +209,12 @@ final class StageModel extends AdminModel implements CurrentUserInterface
 
 	private function availableCode(int $projectId, string $name): string
 	{
-		$base = str_replace('-', '_', ApplicationHelper::stringURLSafe($name)) ?: 'stage';
+		$base = str_replace('-', '_', ApplicationHelper::stringURLSafe($name));
+		$base = strtolower((string) preg_replace('/[^a-z0-9_]+/', '_', $base));
+		$base = trim($base, '_');
+		if ($base === '') $base = 'stage';
+		if (preg_match('/^[a-z]/', $base) !== 1) $base = 'stage_' . $base;
+		$base = rtrim(substr($base, 0, 100), '_') ?: 'stage';
 		$code = $base;
 		$suffix = 2;
 

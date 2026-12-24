@@ -1,0 +1,8 @@
+@media print {
+    .com-joomleague-project [data-jl-print-toolbar],
+    .com-joomleague-results [data-jl-print-toolbar],
+    .com-joomleague-standings [data-jl-print-toolbar],
+    .com-joomleague-eventreport [data-jl-print-toolbar] {
+        display: none !important;
+    }
+}

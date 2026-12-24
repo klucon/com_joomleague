@@ -11,6 +11,32 @@ use Joomleague\Component\Joomleague\Domain\Service\CanonicalJson;
 final class ProjectRuleValidator
 {
 	public const SCHEMA_VERSION = '1.0.0';
+	private const STANDINGS_ORDER = '/standings/metric_order';
+
+	public static function supportsStandingsOrder(array $profile): bool
+	{
+		$calculation = $profile['standings']['calculation'] ?? [];
+
+		return is_array($profile['project_rule_schema']['fields'] ?? null)
+			&& ($calculation['mode'] ?? null) === 'head_to_head'
+			&& ($calculation['outcome_source'] ?? 'root_numeric') === 'root_numeric'
+			&& !isset($profile['standings']['tie_breaks']);
+	}
+
+	/** Platform-defined project fields are independent of pinned catalogue defaults. */
+	public function editableProfile(array $profile): array
+	{
+		if (self::supportsStandingsOrder($profile)) {
+			$profile['standings']['metric_order'] = [];
+			$profile['project_rule_schema']['fields'][self::STANDINGS_ORDER] = [
+				'type' => 'array', 'max_items' => 50, 'items' => ['type' => 'string', 'max_length' => 128],
+				'name_key' => 'COM_JOOMLEAGUE_PROJECTRULES_STANDINGS_ORDER',
+				'description_key' => 'COM_JOOMLEAGUE_PROJECTRULES_STANDINGS_ORDER_DESC',
+			];
+		}
+
+		return $profile;
+	}
 
 	/** @param array<string, mixed> $profile */
 	public function validateProfileSchema(array $profile): void
@@ -117,7 +143,7 @@ final class ProjectRuleValidator
 	public function validateOverrides(array $profile, array $overrides): void
 	{
 		$this->validateProfileSchema($profile);
-		$fields = $profile['project_rule_schema']['fields'];
+		$fields = $this->editableProfile($profile)['project_rule_schema']['fields'];
 
 		foreach ($this->flatten($overrides) as $pointer => $value) {
 			if (!isset($fields[$pointer])) {
@@ -125,6 +151,12 @@ final class ProjectRuleValidator
 			}
 
 			$this->validateValue($pointer, $fields[$pointer], $value, \InvalidArgumentException::class);
+			if ($pointer === self::STANDINGS_ORDER) {
+				if (!self::supportsStandingsOrder($profile)) {
+					throw new \InvalidArgumentException('This profile does not support a project standings order.');
+				}
+				$this->compileStandingsOrder($profile, $value);
+			}
 		}
 
 		$this->validateConstraints(
@@ -139,7 +171,40 @@ final class ProjectRuleValidator
 	{
 		$this->validateOverrides($profile, $overrides);
 
-		return $this->merge($profile, $overrides);
+		$resolved = $this->merge($profile, $overrides);
+		$order = $overrides['standings']['metric_order'] ?? [];
+		if ($order !== []) {
+			$resolved['standings']['calculation']['ordering'] = $this->compileStandingsOrder($resolved, $order);
+		}
+
+		return $resolved;
+	}
+
+	private function compileStandingsOrder(array $profile, array $order): array
+	{
+		$known = array_fill_keys(array_column($profile['standings']['calculation']['metrics'] ?? [], 'code'), true);
+		$clauses = [];
+		foreach ($order as $value) {
+			if (preg_match('/^([a-z][a-z0-9_]*):(asc|desc)(:head_to_head_recompute)?$/D', $value, $parts) !== 1
+				|| (!isset($known[$parts[1]]) && !($parts[1] === 'match_bonus'
+					&& \Joomleague\Component\Joomleague\Domain\Service\ProjectStandingsAwardContract::supportsMatchBonus($profile))
+					&& !($parts[1] === 'points_against'
+					&& \Joomleague\Component\Joomleague\Domain\Service\ProjectStandingsAwardContract::supportsPointsAgainst($profile)))) {
+				throw new \InvalidArgumentException('Standings order requires known profile metrics and a valid direction and scope.');
+			}
+			$headToHead = isset($parts[3]);
+			$key = $parts[1] . ($headToHead ? ':head_to_head' : '');
+			if (isset($clauses[$key])) {
+				throw new \InvalidArgumentException('Standings metrics must be unique within each scope.');
+			}
+			$clauses[$key] = ['metric' => $parts[1], 'direction' => $parts[2], 'nulls' => 'last'];
+			if ($headToHead) {
+				$clauses[$key]['scope'] = 'head_to_head';
+				$clauses[$key]['recompute'] = true;
+			}
+		}
+
+		return array_values($clauses);
 	}
 
 	/** @param array<string, mixed> $overrides */

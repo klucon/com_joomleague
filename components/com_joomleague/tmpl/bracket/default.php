@@ -16,7 +16,13 @@ defined('_JEXEC') or die;
 
 /** @var Joomleague\Component\Joomleague\Site\View\Bracket\HtmlView $this */
 $bracket = $this->bracket;
+if (!empty($bracket['explicit'])) {
+    require __DIR__ . '/explicit.php';
+    return;
+}
 
+/** @var Joomleague\Component\Joomleague\Site\Service\BracketPresentation $bracketPresentation */
+$bracketPresentation = $bracket['presentation'] ?? null;
 $cardWidth = 200;
 $cardHeight = (int) ($bracket['card_height'] ?? 52);
 $columnGap = 40;
@@ -34,7 +40,7 @@ $formatValue = static function (?object $value): string {
 <div class="com-joomleague-bracket">
 	<?php if (isset($bracket['error'])) : ?>
 		<h1 class="com-joomleague-bracket__title"><?php echo Text::_('COM_JOOMLEAGUE_BRACKET_VIEW_TITLE'); ?></h1>
-		<p class="h4"><?php echo htmlspecialchars((string) $bracket['project']->name, ENT_QUOTES, 'UTF-8'); ?></p>
+		<?php if (isset($bracket['project'])) : ?><p class="h4"><?php echo htmlspecialchars((string) $bracket['project']->name, ENT_QUOTES, 'UTF-8'); ?></p><?php endif; ?>
 		<div class="alert alert-warning"><?php echo Text::_($bracket['error']); ?></div>
 	<?php else : ?>
 		<h1 class="com-joomleague-bracket__title"><?php echo Text::_('COM_JOOMLEAGUE_BRACKET_VIEW_TITLE'); ?></h1>
@@ -105,7 +111,7 @@ $formatValue = static function (?object $value): string {
 								<?php foreach ($item->participants as $participant) : ?>
 									<?php $resolved = (bool) ($participant->resolved ?? true); ?>
 									<div class="jl-bracket-match__participant<?php echo $participant->winner ? ' jl-bracket-match__participant--winner' : ''; ?>">
-										<span class="jl-bracket-match__name<?php echo $resolved ? '' : ' text-body-secondary'; ?>"<?php echo $resolved ? ' data-entry="' . (int) $participant->project_entry_id . '"' : ''; ?>><?php echo $resolved ? htmlspecialchars($participant->name, ENT_QUOTES, 'UTF-8') : Text::_('COM_JOOMLEAGUE_BRACKET_PARTICIPANT_PENDING'); ?></span>
+										<span class="jl-bracket-match__name<?php echo $resolved ? '' : ' text-body-secondary'; ?>"<?php echo $resolved ? ' data-entry="' . (int) $participant->project_entry_id . '"' : ''; ?>><?php echo $resolved ? $bracketPresentation->icon((int) $participant->project_entry_id, $roundIndex === 0) . htmlspecialchars($bracketPresentation->name((int) $participant->project_entry_id, (string) $participant->name, $roundIndex === 0), ENT_QUOTES, 'UTF-8') : Text::_('COM_JOOMLEAGUE_BRACKET_PARTICIPANT_PENDING'); ?></span>
 										<span><?php echo $resolved ? htmlspecialchars($formatValue($participant->value), ENT_QUOTES, 'UTF-8') : ''; ?></span>
 									</div>
 								<?php endforeach; ?>

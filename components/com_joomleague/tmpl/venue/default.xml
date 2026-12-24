@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <metadata>
 	<layout title="COM_JOOMLEAGUE_VENUE_VIEW_DEFAULT_TITLE"><message><![CDATA[COM_JOOMLEAGUE_VENUE_VIEW_DEFAULT_DESC]]></message></layout>
-	<fields name="request"><fieldset name="request"><field name="venue_id" type="sql" required="true" label="COM_JOOMLEAGUE_VENUE_REQUEST_VENUE_LABEL" description="COM_JOOMLEAGUE_VENUE_REQUEST_VENUE_DESC" query="SELECT id AS value, name AS text FROM #__joomleague_venue WHERE published = 1 ORDER BY name, id" key_field="value" value_field="text" /></fieldset></fields>
+	<fields name="request"><fieldset name="request"><field name="venue_id" type="sql" required="true" label="COM_JOOMLEAGUE_VENUE_REQUEST_VENUE_LABEL" description="COM_JOOMLEAGUE_VENUE_REQUEST_VENUE_DESC" query="SELECT id AS value, name AS text FROM #__joomleague_venue WHERE published = 1 ORDER BY name, id" key_field="value" value_field="text" /><field name="project_id" type="sql" required="false" filter="integer" label="COM_JOOMLEAGUE_VENUE_REQUEST_PROJECT_LABEL" description="COM_JOOMLEAGUE_VENUE_REQUEST_PROJECT_DESC" query="SELECT id AS value, COALESCE(NULLIF(name, ''), CONCAT('ID ', id)) AS text FROM #__joomleague_project WHERE published = 1 ORDER BY name, id" key_field="value" value_field="text"><option value="">COM_JOOMLEAGUE_CLUB_REQUEST_PROJECT_NONE</option></field></fieldset></fields>
 </metadata>

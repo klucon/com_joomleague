@@ -69,7 +69,7 @@ final class LatestResultsHelper
 					$templates[$projectId] = [];
 				}
 			}
-			$item['show_detail'] = (bool) ($templates[$projectId]['show_match_detail_button'] ?? true);
+			$item['show_detail'] = \Joomleague\Component\Joomleague\Domain\Service\MatchDetailVisibility::allows($templates[$projectId], $item['participants'], (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_joomleague')->get('site_club_id', 0));
 			$item['participant_count'] = count($item['participants']);
 			foreach ($item['participants'] as &$participant) $participant['image'] = \Joomleague\Component\Joomleague\Site\Service\MediaResolver::participantImage($participant);
 			unset($participant);

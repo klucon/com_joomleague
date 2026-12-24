@@ -15,7 +15,7 @@ use Joomleague\Component\Joomleague\Domain\Service\UuidFactory;
 
 /**
  * Clones a project's settings and entries (participants) as a starting point for a new
- * season. Stages, rounds, matches, results, lineups and events are deliberately NOT copied
+ * season. Stages, their groups, rounds, matches, results, lineups and events are deliberately NOT copied
  * — those are generated fresh for the new season. Permissions (asset rules) are also not
  * copied; the new project gets a clean asset like any newly created project.
  */
@@ -39,6 +39,8 @@ final class ProjectCloner
 			$newProjectId = $this->cloneProject($source, $newName);
 			$entryIdMap = $this->cloneEntries($sourceProjectId, $newProjectId);
 			$this->cloneEntryMembers($entryIdMap);
+			$this->cloneFavoriteTeams($sourceProjectId, $newProjectId);
+			(new LegacyTemplateArchive($this->database))->cloneProject($sourceProjectId, $newProjectId);
 			$this->cloneTemplateConfig($sourceProjectId, $newProjectId);
 			$this->cloneRuleConfig($sourceProjectId, $newProjectId);
 
@@ -60,6 +62,18 @@ final class ProjectCloner
 		$row = $db->setQuery($query)->loadObject();
 
 		return $row ?: null;
+	}
+
+	private function cloneFavoriteTeams(int $sourceProjectId, int $newProjectId): void
+	{
+		$db = $this->database;
+		$table = '#__joomleague_project_favorite_team';
+		$query = $db->getQuery(true)->select(['team_id', 'ordering'])->from($db->quoteName($table))
+			->where('project_id=:projectId')->bind(':projectId', $sourceProjectId, ParameterType::INTEGER);
+		foreach ($db->setQuery($query)->loadObjectList() as $row) {
+			$row->project_id = $newProjectId;
+			$db->insertObject($table, $row);
+		}
 	}
 
 	private function cloneProject(object $source, string $newName): int

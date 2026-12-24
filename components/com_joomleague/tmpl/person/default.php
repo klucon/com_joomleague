@@ -21,6 +21,9 @@ defined('_JEXEC') or die;
 
 /** @var Joomleague\Component\Joomleague\Site\View\Person\HtmlView $this */
 $data = $this->person;
+$personPage = $data['page'] ?? [];
+$personOptions = $personPage['options'] ?? [];
+$personShow = static fn(string $key): bool => (bool) ($personOptions[$key] ?? true);
 $measurement = static fn (mixed $value): string => rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
 $personTypeLabels = [
 	'player' => 'COM_JOOMLEAGUE_PARTICIPANT_MEMBER_PLAYER',
@@ -65,30 +68,43 @@ foreach (($officiating['site_club_stats']['matches'] ?? []) as $clubMatch) $site
 		<?php $person = $data['person']; $name = trim((string) $person->first_name . ' ' . (string) $person->last_name); ?>
 		<header class="border-bottom pb-3 mb-4">
 			<div class="d-flex flex-wrap gap-3 align-items-start">
-				<?php if ($person->picture) : ?><img src="<?php echo htmlspecialchars((string) $person->picture, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="img-fluid flex-shrink-0 rounded" width="200" height="200" style="width:200px;height:200px;object-fit:contain"><?php else : ?><span class="jl-person-placeholder d-flex align-items-center justify-content-center flex-shrink-0 bg-body-secondary text-body-secondary rounded" style="width:200px;height:200px;font-size:10rem" aria-hidden="true"><span class="icon-user"></span></span><?php endif; ?>
+				<?php $photoWidth = (int) ($personOptions['person_photo_width'] ?? 200); $photoHeight = (int) ($personOptions['person_photo_height'] ?? 200); ?>
+				<?php if (!$personShow('person_show_info') || !$personShow('person_show_photo')) : ?><?php elseif ($person->picture) : ?><img src="<?php echo htmlspecialchars((string) $person->picture, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="img-fluid flex-shrink-0 rounded"<?php echo ($photoWidth > 0 ? ' width="' . $photoWidth . '"' : '') . ($photoHeight > 0 ? ' height="' . $photoHeight . '"' : ''); ?> style="width:<?php echo $photoWidth > 0 ? $photoWidth . 'px' : 'auto'; ?>;height:<?php echo $photoHeight > 0 ? $photoHeight . 'px' : 'auto'; ?>;object-fit:contain" data-jl-person-photo><?php else : ?><span class="jl-person-placeholder d-flex align-items-center justify-content-center flex-shrink-0 bg-body-secondary text-body-secondary rounded" style="width:200px;height:200px;font-size:10rem" aria-hidden="true"><span class="icon-user"></span></span><?php endif; ?>
 				<div class="flex-grow-1">
 					<h1 class="mb-1"><?php echo htmlspecialchars($name, ENT_QUOTES, 'UTF-8'); ?></h1>
 					<?php if (trim((string) $person->nickname) !== '') : ?><div class="text-body-secondary"><?php echo Text::sprintf('COM_JOOMLEAGUE_PERSON_NICKNAME', htmlspecialchars((string) $person->nickname, ENT_QUOTES, 'UTF-8')); ?></div><?php endif; ?>
 					<div class="d-flex flex-wrap gap-3 mt-2 small text-body-secondary">
 						<?php if ($person->club_name) : ?><a href="<?php echo Route::_('index.php?option=com_joomleague&view=club&club_id=' . (int) $person->club_id); ?>"><?php echo htmlspecialchars((string) $person->club_name, ENT_QUOTES, 'UTF-8'); ?></a><?php endif; ?>
-						<?php if ($person->country_code) : ?><span><?php echo CountryPresentation::html((string) $person->country_code); ?></span><?php endif; ?>
+						<?php if ($personShow('person_show_info') && $personShow('person_show_nationality') && $person->country_code) : ?><span><?php echo CountryPresentation::html((string) $person->country_code); ?></span><?php endif; ?>
 					</div>
-					<dl class="row row-cols-auto g-3 mt-2 mb-0 small">
+					<?php if ($personShow('person_show_info')) : ?>
+					<dl class="row row-cols-auto g-3 mt-2 mb-0 small" data-jl-person-info>
+						<?php if (($personPage['shirt_number'] ?? '') !== '') : ?><div class="col" data-jl-person-shirt-number><dt class="text-body-secondary fw-normal"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_SHIRT_NUMBER'); ?></dt><dd class="mb-0 fw-semibold"><?php echo htmlspecialchars((string) $personPage['shirt_number'], ENT_QUOTES, 'UTF-8'); ?></dd></div><?php endif; ?>
+						<?php if (($person->birth_age ?? null) !== null) : ?><div class="col"><dt class="text-body-secondary fw-normal"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_AGE'); ?></dt><dd class="mb-0 fw-semibold"><?php echo (int) $person->birth_age; ?></dd></div><?php endif; ?>
+						<?php if ($person->birth_year ?? null) : ?><div class="col"><dt class="text-body-secondary fw-normal"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_BIRTH_YEAR'); ?></dt><dd class="mb-0 fw-semibold"><?php echo htmlspecialchars((string) $person->birth_year, ENT_QUOTES, 'UTF-8'); ?></dd></div><?php endif; ?>
 						<?php if ($person->birth_date) : ?><div class="col"><dt class="text-body-secondary fw-normal"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_BIRTH_DATE'); ?></dt><dd class="mb-0 fw-semibold"><time datetime="<?php echo htmlspecialchars((string) $person->birth_date, ENT_QUOTES, 'UTF-8'); ?>"><?php echo HTMLHelper::_('date', $person->birth_date, Text::_('DATE_FORMAT_LC3'), 'UTC'); ?></time></dd></div><?php endif; ?>
 						<?php if ($person->height_cm !== null) : ?><div class="col"><dt class="text-body-secondary fw-normal"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_HEIGHT'); ?></dt><dd class="mb-0 fw-semibold"><?php echo Text::sprintf('COM_JOOMLEAGUE_PERSON_HEIGHT_VALUE', $measurement($person->height_cm)); ?></dd></div><?php endif; ?>
 						<?php if ($person->weight_kg !== null) : ?><div class="col"><dt class="text-body-secondary fw-normal"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_WEIGHT'); ?></dt><dd class="mb-0 fw-semibold"><?php echo Text::sprintf('COM_JOOMLEAGUE_PERSON_WEIGHT_VALUE', $measurement($person->weight_kg)); ?></dd></div><?php endif; ?>
 					</dl>
+					<?php endif; ?>
 				</div>
 			</div>
-			<?php if (trim((string) $person->description) !== '') : ?><div class="mt-3"><?php echo PublicHtmlSanitizer::clean($person->description); ?></div><?php endif; ?>
+			<?php if (($personPage['statuses'] ?? []) !== []) : ?><div class="mt-2" data-jl-person-statuses><?php echo \Joomleague\Component\Joomleague\Site\Service\MemberStatusPresentation::html($personPage['statuses']); ?></div><?php endif; ?>
+			<?php if ($personShow('person_show_description') && trim((string) $person->description) !== '') : ?><div class="mt-3"><?php echo PublicHtmlSanitizer::clean($person->description); ?></div><?php endif; ?>
 		</header>
-		<?php echo LayoutHelper::render('joomleague.fields', ['context' => 'com_joomleague.person', 'item' => $person], JPATH_ROOT . '/components/com_joomleague/layouts'); ?>
+		<?php if ($personShow('person_show_custom_fields')) echo LayoutHelper::render('joomleague.fields', ['context' => 'com_joomleague.person', 'item' => $person], JPATH_ROOT . '/components/com_joomleague/layouts'); ?>
 		<?php if ($data['carom']['available'] ?? false) require __DIR__ . '/carom.php'; ?>
 		<?php if ($data['player_history']['available'] ?? false) require __DIR__ . '/playerhistory.php'; ?>
 
-		<?php if ($data['career_memberships'] !== []) : ?>
+		<?php
+		// Player pages can show the staff career separately from the player career (JL3 show_plcareer / show_stcareer).
+		$staffCareer = (string) ($personOptions['person_staff_career'] ?? 'with_career');
+		$careerMemberships = array_values(array_filter($data['career_memberships'], static fn (object $membership): bool => (string) $membership->member_person_type === 'staff' && $staffCareer !== 'with_career'
+			? $staffCareer === 'show' : $personShow('person_show_career')));
+		?>
+		<?php if ($careerMemberships !== []) : ?>
 		<h2 class="h4" id="person-career-title"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_MEMBERSHIP_HISTORY'); ?></h2>
-		<?php $careerSeasons = []; foreach ($data['career_memberships'] as $membership) $careerSeasons[(int) $membership->season_id][] = $membership; ?>
+		<?php $careerSeasons = []; foreach ($careerMemberships as $membership) $careerSeasons[(int) $membership->season_id][] = $membership; ?>
 			<div class="table-responsive jl-person-career" role="region" tabindex="0" aria-labelledby="person-career-title"><table class="table table-striped align-middle" style="table-layout:fixed;width:100%;min-width:40rem;overflow-wrap:anywhere">
 				<colgroup><col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%"></colgroup>
 				<thead class="visually-hidden"><tr>
@@ -113,7 +129,7 @@ foreach (($officiating['site_club_stats']['matches'] ?? []) as $clubMatch) $site
 			</table></div>
 		<?php endif; ?>
 
-		<?php if ($data['event_assignments'] !== []) : ?>
+		<?php if ($personShow('person_show_officiating') && $data['event_assignments'] !== []) : ?>
 			<section class="mt-4" aria-labelledby="person-event-assignments">
 				<h2 class="h4" id="person-event-assignments"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_EVENT_ASSIGNMENTS'); ?></h2>
 				<div class="row row-cols-2 row-cols-md-4 g-3 mb-3">

@@ -18,6 +18,8 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Database\ParameterType;
+use Joomleague\Component\Joomleague\Administrator\Service\ProjectGroupRepository;
+use Joomleague\Component\Joomleague\Domain\Service\GroupMatchPolicy;
 
 /** Published programme items and finalized results for one project. */
 final class ResultsModel extends BaseDatabaseModel
@@ -28,6 +30,8 @@ final class ResultsModel extends BaseDatabaseModel
 		$this->setState('project_id', $input->getInt('project_id', 0));
 		$stageId = $input->getInt('stage_id', 0);
 		$this->setState('stage_id', $stageId > 0 ? $stageId : null);
+		$this->setState('group_id', $input->getInt('group_id', 0));
+		$this->setState('round_id', $input->getInt('round_id', 0));
 	}
 
 	/** @return array<string,mixed> */
@@ -57,11 +61,58 @@ final class ResultsModel extends BaseDatabaseModel
 			return ['error' => 'COM_JOOMLEAGUE_RESULTS_UNAVAILABLE'];
 		}
 
+		$stageId = $this->getState('stage_id');
+		$groupId = (int) $this->getState('group_id');
+		$stage = null;
+		$group = null;
+		$groups = [];
+		$memberIds = [];
+		try {
+			if ($groupId < 0 || ($groupId > 0 && $stageId === null)) {
+				throw new \InvalidArgumentException('A group requires a selected stage.');
+			}
+			if ($stageId !== null) {
+				$stage = $db->setQuery($db->getQuery(true)
+					->select(['id', 'name', 'entry_selection_mode'])
+					->from($db->quoteName('#__joomleague_project_stage'))
+					->where('id = :stage')->where('project_id = :project')->where('published = 1')
+					->bind(':stage', $stageId, ParameterType::INTEGER)
+					->bind(':project', $projectId, ParameterType::INTEGER))->loadObject();
+				if (!$stage) throw new \InvalidArgumentException('Stage unavailable.');
+				Factory::getApplication()->bootComponent('com_joomleague');
+				$repository = new ProjectGroupRepository($db);
+				$groups = $repository->all((int) $projectId, (int) $stageId, true);
+				if ($groupId > 0) {
+					$group = $repository->get((int) $projectId, (int) $stageId, $groupId, true);
+					if (!is_object($group) || !in_array($group->match_policy, ['within_group', 'phase_results'], true)) {
+						throw new \InvalidArgumentException('Group unavailable.');
+					}
+					// Publication gates selection, not historical descendant membership.
+					$aggregatedIds = $repository->resultsMemberIds((int) $projectId, (int) $stageId, $groupId, false);
+					if ($aggregatedIds !== []) {
+						$eligible = $db->getQuery(true)->select('entry.id')
+							->from($db->quoteName('#__joomleague_project_entry', 'entry'))
+							->where('entry.project_id = :project')->where('entry.published = 1')
+							->whereIn('entry.id', $aggregatedIds, ParameterType::INTEGER)
+							->bind(':project', $projectId, ParameterType::INTEGER);
+						if ($stage->entry_selection_mode === 'explicit') {
+							$eligible->innerJoin($db->quoteName('#__joomleague_stage_entry', 'stage_entry') . ' ON stage_entry.entry_id = entry.id')
+								->where('stage_entry.stage_id = :stage')->bind(':stage', $stageId, ParameterType::INTEGER);
+						}
+						$memberIds = array_values(array_unique(array_map('intval', $db->setQuery($eligible)->loadColumn())));
+					}
+				}
+			}
+		} catch (\Throwable $exception) {
+			return ['error' => 'COM_JOOMLEAGUE_RESULTS_UNAVAILABLE'];
+		}
+
 		$query = $db->getQuery(true)
 			->select([
 				'item.id', 'item.round_id', 'item.match_number', 'item.scheduled_start', 'item.timezone',
-				'item.attendance', 'item.status_code', 'venue.name AS venue_name',
-				'round.name AS round_name', 'stage.id AS stage_id', 'stage.name AS stage_name', 'stage.stage_type',
+				'item.attendance', 'item.status_code', 'item.duration_minutes', 'venue.name AS venue_name', 'venue.owner_club_id AS venue_owner_club_id',
+				'round.name AS round_name', 'round.sequence_number AS round_number', 'round.start_date AS round_start_date', 'round.end_date AS round_end_date',
+				'stage.id AS stage_id', 'stage.name AS stage_name', 'stage.stage_type', 'stage.entry_selection_mode',
 				'result.status_code AS result_status', 'result.notes AS result_notes',
 			])
 			->from($db->quoteName('#__joomleague_project_match', 'item'))
@@ -73,23 +124,46 @@ final class ResultsModel extends BaseDatabaseModel
 			->bind(':projectId', $projectId, ParameterType::INTEGER)
 			->order('stage.sequence_number ASC, stage.id ASC, round.sequence_number ASC, round.id ASC, item.scheduled_start ASC, item.id ASC');
 
-		$stageId = $this->getState('stage_id');
 		if ($stageId !== null) {
 			$query->where('stage.id = :stageId')->bind(':stageId', $stageId, ParameterType::INTEGER);
 		}
 
 		$items = $db->setQuery($query)->loadObjectList();
 		if ($items === []) {
+			if ($groups !== []) {
+				return ['project' => $project, 'stage' => $stage, 'group' => $group, 'available_groups' => $groups,
+					'rounds' => [], 'show_venue' => (int) Factory::getApplication()->getParams()->get('show_venue', 1) === 1];
+			}
 			return ['error' => 'COM_JOOMLEAGUE_RESULTS_VIEW_EMPTY', 'project' => $project];
 		}
 
 		$itemIds = array_map(static fn (object $item): int => (int) $item->id, $items);
+		$groupMatchIds = [];
+		if ($group !== null) {
+			$actualParticipants = $db->setQuery($db->getQuery(true)
+				->select(['match_id', 'project_entry_id'])
+				->from($db->quoteName('#__joomleague_match_participant'))
+				->whereIn('match_id', $itemIds, ParameterType::INTEGER)
+				->where('published = 1'))->loadObjectList();
+			$entriesByMatch = [];
+			foreach ($actualParticipants as $participant) {
+				if ((int) $participant->project_entry_id > 0) {
+					$entriesByMatch[(int) $participant->match_id][] = (int) $participant->project_entry_id;
+				}
+			}
+			$matcher = GroupMatchPolicy::matcher((string) ($group->results_policy ?? $group->match_policy), $memberIds);
+			foreach ($entriesByMatch as $matchId => $entryIds) {
+				if ($matcher($entryIds)) $groupMatchIds[$matchId] = true;
+			}
+		}
 		$participants = $db->setQuery(
 			$db->getQuery(true)
 				->select([
 					'participant.id', 'participant.match_id', 'participant.project_entry_id', 'participant.slot_number', 'participant.role_code',
 					'participant.result_status', 'participant.result_rank', 'entry.id AS entry_id',
 					'entry.display_name', 'team.name AS team_name', 'person.first_name', 'person.last_name',
+					'entry.is_favorite', 'entry.entry_kind', 'team.id AS team_id', 'team.middle_name', 'team.short_name', 'person.country_code AS person_country_code',
+					'COALESCE(team.club_id, person.club_id) AS club_id',
 				])
 				->from($db->quoteName('#__joomleague_match_participant', 'participant'))
 				->innerJoin($db->quoteName('#__joomleague_project_entry', 'entry') . ' ON entry.id = participant.project_entry_id AND entry.published = 1')
@@ -197,6 +271,7 @@ final class ResultsModel extends BaseDatabaseModel
 
 		$rounds = [];
 		foreach ($items as $item) {
+			if ($group !== null && !isset($groupMatchIds[(int) $item->id])) continue;
 			$item->participants = $participantsByItem[(int) $item->id] ?? [];
 			$item->score_segments = array_values($scoreSegmentsByItem[(int) $item->id] ?? []);
 			if (!$showVenue) {
@@ -204,10 +279,13 @@ final class ResultsModel extends BaseDatabaseModel
 				$item->attendance = null;
 			}
 			$key = (int) $item->round_id;
-			$rounds[$key] ??= ['stage_name' => (string) $item->stage_name, 'name' => (string) $item->round_name, 'items' => []];
+			$rounds[$key] ??= ['id' => (int) $item->round_id, 'stage_id' => (int) $item->stage_id, 'stage_name' => (string) $item->stage_name,
+				'entry_selection_mode' => (string) $item->entry_selection_mode, 'name' => (string) $item->round_name, 'number' => (int) $item->round_number,
+				'start_date' => $item->round_start_date, 'end_date' => $item->round_end_date, 'items' => []];
 			$rounds[$key]['items'][] = $item;
 		}
 
-		return ['project' => $project, 'rounds' => array_values($rounds), 'show_venue' => $showVenue];
+		return ['project' => $project, 'stage' => $stage, 'group' => $group, 'available_groups' => $groups,
+			'rounds' => array_values($rounds), 'show_venue' => $showVenue, 'group_member_ids' => $memberIds];
 	}
 }

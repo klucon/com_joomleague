@@ -30,12 +30,14 @@ final class ProjectentryTable extends Table
 		$this->person_id = (int) ($this->person_id ?? 0) ?: null;
 		$this->display_name = StringHelper::trim((string) ($this->display_name ?? ''));
 		$this->entry_code = StringHelper::trim((string) ($this->entry_code ?? '')) ?: null;
+		$this->picture = StringHelper::trim((string) ($this->picture ?? '')) ?: null;
 		$this->bib_number = StringHelper::trim((string) ($this->bib_number ?? '')) ?: null;
 		$this->seed_number = (int) ($this->seed_number ?? 0) ?: null;
 		$this->lifecycle_state = strtolower(StringHelper::trim((string) ($this->lifecycle_state ?? 'active')));
 
 		if (StringHelper::strlen($this->display_name) > 255
 			|| StringHelper::strlen((string) $this->entry_code) > 100
+			|| StringHelper::strlen((string) $this->picture) > 255
 			|| StringHelper::strlen((string) $this->bib_number) > 50
 			|| ($this->seed_number !== null && $this->seed_number < 1)
 			|| !in_array($this->lifecycle_state, ['active', 'inactive', 'withdrawn', 'disqualified'], true)) {

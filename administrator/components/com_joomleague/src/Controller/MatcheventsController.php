@@ -44,6 +44,8 @@ final class MatcheventsController extends BaseController
 		$projectId = (new MatchProjectResolver(Factory::getContainer()->get(DatabaseInterface::class)))->resolveProjectId($matchId);
 		$asset = $projectId > 0 ? 'com_joomleague.project.' . $projectId : 'com_joomleague';
 		if (!$this->app->getIdentity()->authorise('joomleague.project.edit.results', $asset)) throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+		$switches = new \Joomleague\Component\Joomleague\Administrator\Service\ProjectEditorSwitches(Factory::getContainer()->get(DatabaseInterface::class));
+		if (!$switches->enabled($projectId, $switches::EVENTS)) throw new \RuntimeException(Text::_('COM_JOOMLEAGUE_MATCHEVENTS_EDITOR_DISABLED'), 403);
 	}
 
 	private function redirectBack(int $matchId): void { $this->setRedirect(Route::_('index.php?option=com_joomleague&view=matchevents&match_id=' . $matchId, false)); }

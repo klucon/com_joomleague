@@ -169,6 +169,7 @@ final class StageProgressionService
 			->innerJoin($this->database->quoteName('#__joomleague_standing_snapshot_row','row') . ' ON row.snapshot_id = current.snapshot_id')
 			->innerJoin($this->database->quoteName('#__joomleague_project_entry','entry') . ' ON entry.id = row.project_entry_id')
 			->where('current.project_id = :project')->where('current.stage_key = :stage')->where('current.scope_code = :scope')
+			->where('current.group_key = 0')
 			->where('row.rank_number >= :from')->where('row.rank_number <= :to')->order(['row.rank_number ASC','row.sequence_number ASC'])
 			->bind(':project', $transition->project_id, ParameterType::INTEGER)->bind(':stage', $transition->source_stage_id, ParameterType::INTEGER)
 			->bind(':scope', $config['scope'])->bind(':from', $config['from'], ParameterType::INTEGER)->bind(':to', $config['to'], ParameterType::INTEGER);

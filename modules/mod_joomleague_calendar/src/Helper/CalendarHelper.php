@@ -83,8 +83,7 @@ final class CalendarHelper
 					$templateByProject[$projectId] = [];
 				}
 			}
-			$item['show_detail'] = (bool) ($presentationOverrides['show_match_detail_button']
-				?? $templateByProject[$projectId]['show_match_detail_button'] ?? true);
+			$item['show_detail'] = \Joomleague\Component\Joomleague\Domain\Service\MatchDetailVisibility::allows(array_replace($templateByProject[$projectId], $presentationOverrides), $item['participants'], (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_joomleague')->get('site_club_id', 0));
 		}
 		unset($item);
 		if ($items === []) {

@@ -14,9 +14,9 @@ final class StandingProgressionReader
 	public function __construct(private readonly DatabaseInterface $database) {}
 
 	/** @return array<string,mixed> */
-	public function forProject(int $projectId, ?int $stageId, ?string $scope): array
+	public function forProject(int $projectId, ?int $stageId, ?string $scope, ?int $groupId = null): array
 	{
-		$reader=new StandingsReader($this->database);$context=$reader->context($projectId,$stageId,$scope);$scope=(string)($scope?:$context['default_scope']);
+		$reader=new StandingsReader($this->database);$context=$reader->context($projectId,$stageId,$scope,$groupId);$scope=(string)($scope?:$context['default_scope']);
 		$input=(new StandingsRecalculator($this->database,$reader))->inputForCalculation($context,$scope);$rounds=[];
 		foreach($input['matches']as$match){$sequence=(int)($match['round_sequence']??0);if($sequence<1)continue;$rounds[$sequence]['id']=(int)$match['round_id'];$rounds[$sequence]['name']=(string)$match['round_name'];$rounds[$sequence]['matches'][]=$match;}
 		ksort($rounds,SORT_NUMERIC);$calculator=new StandingsCalculator();$cumulative=[];$points=[];$previous=[];

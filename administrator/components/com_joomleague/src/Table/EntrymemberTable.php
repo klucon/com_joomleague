@@ -29,13 +29,14 @@ final class EntrymemberTable extends Table
 		$this->member_person_type = strtolower(StringHelper::trim((string) ($this->member_person_type ?? '')));
 		$this->role_code = StringHelper::trim((string) ($this->role_code ?? '')) ?: null;
 		$this->shirt_number = StringHelper::trim((string) ($this->shirt_number ?? '')) ?: null;
+		$this->picture = StringHelper::trim((string) ($this->picture ?? '')) ?: null;
 		$this->valid_from = StringHelper::trim((string) ($this->valid_from ?? '')) ?: null;
 		$this->valid_until = StringHelper::trim((string) ($this->valid_until ?? '')) ?: null;
 		$this->lifecycle_state = strtolower(StringHelper::trim((string) ($this->lifecycle_state ?? 'active')));
 		$this->is_captain = !empty($this->is_captain) ? 1 : 0;
 
 		if ($this->entry_id < 1 || $this->person_id < 1 || preg_match('/^[a-z][a-z0-9_]{0,49}$/', $this->member_person_type) !== 1
-			|| StringHelper::strlen((string) $this->role_code) > 100 || StringHelper::strlen((string) $this->shirt_number) > 20
+			|| StringHelper::strlen((string) $this->role_code) > 100 || StringHelper::strlen((string) $this->shirt_number) > 20 || StringHelper::strlen((string) $this->picture) > 255
 			|| !in_array($this->lifecycle_state, ['active', 'inactive', 'injured', 'suspended', 'departed'], true)
 			|| !$this->validDate($this->valid_from) || !$this->validDate($this->valid_until)
 			|| ($this->valid_from !== null && $this->valid_until !== null && $this->valid_until < $this->valid_from)) {

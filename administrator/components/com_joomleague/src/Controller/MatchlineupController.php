@@ -52,6 +52,7 @@ final class MatchlineupController extends BaseController
 	public function addSubstitution(): void
 	{
 		$this->assertAuthorized();
+		$this->assertSubstitutionsEditor();
 		$matchId = $this->input->getInt('match_id'); $participantId = $this->input->getInt('participant_id');
 		try {
 			$this->getModel('Matchlineup')->addSubstitution($matchId, $participantId, $this->input->get('substitution', [], 'array'));
@@ -66,6 +67,7 @@ final class MatchlineupController extends BaseController
 	public function removeSubstitution(): void
 	{
 		$this->assertAuthorized();
+		$this->assertSubstitutionsEditor();
 		$matchId = $this->input->getInt('match_id'); $participantId = $this->input->getInt('participant_id');
 		$ids = array_map('intval', $this->input->get('sid', [], 'array'));
 		if ($ids === []) { $this->app->enqueueMessage(Text::_('COM_JOOMLEAGUE_MATCHLINEUP_SUBSTITUTION_SELECT'), 'warning'); $this->redirectBack($matchId, $participantId); return; }
@@ -86,6 +88,14 @@ final class MatchlineupController extends BaseController
 		$projectId = (new MatchProjectResolver(Factory::getContainer()->get(DatabaseInterface::class)))->resolveProjectId($matchId);
 		$asset = $projectId > 0 ? 'com_joomleague.project.' . $projectId : 'com_joomleague';
 		if (!$this->app->getIdentity()->authorise('joomleague.project.edit.lineup', $asset)) throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+	}
+
+	private function assertSubstitutionsEditor(): void
+	{
+		$database = Factory::getContainer()->get(DatabaseInterface::class);
+		$projectId = (new MatchProjectResolver($database))->resolveProjectId($this->input->getInt('match_id'));
+		$switches = new \Joomleague\Component\Joomleague\Administrator\Service\ProjectEditorSwitches($database);
+		if (!$switches->enabled($projectId, $switches::SUBSTITUTIONS)) throw new \RuntimeException(Text::_('COM_JOOMLEAGUE_MATCHLINEUP_SUBSTITUTIONS_EDITOR_DISABLED'), 403);
 	}
 
 	private function redirectBack(int $matchId, int $participantId): void

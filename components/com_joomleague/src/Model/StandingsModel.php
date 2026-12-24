@@ -18,8 +18,18 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Registry\Registry;
+use Joomleague\Component\Joomleague\Administrator\Service\ProjectGroupRepository;
+use Joomleague\Component\Joomleague\Administrator\Service\StandingsZoneRanges;
 use Joomleague\Component\Joomleague\Domain\Service\StandingsReader;
+use Joomleague\Component\Joomleague\Domain\Service\ProgrammeReader;
+use Joomleague\Component\Joomleague\Domain\Service\ProjectRoundClock;
+use Joomleague\Component\Joomleague\Domain\Service\StandingsRecalculator;
+use Joomleague\Component\Joomleague\Domain\Service\StandingsRoundWindow;
 use Joomleague\Component\Joomleague\Domain\Service\StandingsSnapshotSynchronizer;
+use Joomleague\Component\Joomleague\Site\Service\StandingsHighlights;
+use Joomleague\Component\Joomleague\Site\Service\StandingsParticipantMarks;
+use Joomleague\Component\Joomleague\Site\Service\StandingsRecentResults;
+use Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider;
 
 /**
  * Reads a published standings snapshot for the site "standings" view — the
@@ -41,6 +51,9 @@ final class StandingsModel extends BaseDatabaseModel
 
 		$stageId = $input->getInt('stage_id', 0);
 		$this->setState('stage_id', $stageId > 0 ? $stageId : null);
+		$this->setState('group_id', $input->getInt('group_id', 0));
+		$this->setState('from_round_id', $input->getInt('from_round_id', 0));
+		$this->setState('through_round_id', $input->getInt('through_round_id', 0));
 
 		$scope = $input->getCmd('scope', '');
 		$this->setState('scope', $scope !== '' ? $scope : null);
@@ -65,22 +78,100 @@ final class StandingsModel extends BaseDatabaseModel
 
 		$reader = new StandingsReader($database);
 		$stageId = $this->getState('stage_id');
+		$from = (int) $this->getState('from_round_id');
+		$through = (int) $this->getState('through_round_id');
+		$history = $through > 0;
+		$rounds = [];
+		$paginationAnchor = $through;
+		$previousRanks = [];
+		$showPrevious = false;
 
 		try {
-			$context = $reader->describe($projectId, $stageId);
-			(new StandingsSnapshotSynchronizer($database))->synchronize($projectId, $stageId, 0, $context);
+			$groupId = (int) $this->getState('group_id');
+			$group = null;
+			$groups = [];
+			if ($groupId < 0 || ($groupId > 0 && $stageId === null)) {
+				return ['error' => 'COM_JOOMLEAGUE_STANDINGS_UNAVAILABLE'];
+			}
+			if ($stageId !== null) {
+				$repository = new ProjectGroupRepository($database);
+				$groups = $repository->all($projectId, (int) $stageId, true);
+				if ($groupId > 0) {
+					$group = $repository->get($projectId, (int) $stageId, $groupId, true);
+					if (!is_object($group)) {
+						return ['error' => 'COM_JOOMLEAGUE_STANDINGS_UNAVAILABLE'];
+					}
+				}
+			}
+			$groupId = $groupId > 0 ? $groupId : null;
+			$context = $reader->describe($projectId, $stageId, $groupId);
+			$provider = new ProjectTemplateProvider($database);
+			$templateCode = $provider->supports($projectId, 'ranking') ? 'ranking'
+				: ($provider->supports($projectId, 'race_results') ? 'race_results' : null);
+			$templateConfig = $templateCode === null ? [] : $provider->resolve($projectId, $templateCode);
+			$historyEnabled = !empty($templateConfig['show_round_history']);
+			$paginationEnabled = !empty($templateConfig['show_round_pagination']);
+			$compareEnabled = ($templateConfig['show_table'] ?? true) && !empty($templateConfig['show_previous_position']);
 
 			$scope = (string) $this->getState('scope');
 			if ($scope === '' || !\in_array($scope, $context['available_scopes'], true)) {
 				$scope = (string) $context['default_scope'];
 			}
 
-			$current = $reader->current($projectId, $stageId, $scope);
+			if ($historyEnabled || $paginationEnabled || $compareEnabled) {
+				$roundStage = $stageId ?? $this->singlePublishedStage($database, $projectId);
+				if ($roundStage !== null) {
+					$rounds = $this->publishedRounds($database, $projectId, (int) $roundStage);
+					if ($paginationEnabled && !$history && $rounds !== []) {
+						$activeRounds = $this->roundsThroughCurrent($database, $context['project'], (int) $roundStage);
+						$paginationAnchor = $activeRounds === [] ? 0 : (int) end($activeRounds);
+					}
+				}
+			}
+			$roundIds = [];
+			if ($from < 0 || $through < 0 || ($from > 0 && (!$history || !$historyEnabled)) || ($history && !$historyEnabled && !$paginationEnabled)) {
+				return ['error' => 'COM_JOOMLEAGUE_STANDINGS_UNAVAILABLE'];
+			}
+			if ($history) {
+				$roundIds = array_map('intval', array_column($rounds, 'id'));
+				if (!in_array($through, $roundIds, true) || ($from > 0 && !in_array($from, $roundIds, true))) {
+					return ['error' => 'COM_JOOMLEAGUE_STANDINGS_UNAVAILABLE'];
+				}
+				$input = (new StandingsRecalculator($database, $reader))->inputForCalculation($context, $scope, true);
+				try {
+					$window = (new StandingsRoundWindow())->calculate($context['contract'], $scope, $rounds, $input, $from ?: null, $through, $compareEnabled);
+				} catch (\DomainException $exception) {
+					return ['error' => 'COM_JOOMLEAGUE_STANDINGS_HISTORY_MISSING_DATE', 'project' => $context['project']];
+				}
+				$previousRanks = $window['previous_ranks'];
+				$showPrevious = $compareEnabled;
+				$current = ['snapshot' => null, 'rows' => array_map(static fn (array $row): object => (object) [
+					'project_entry_id' => $row['id'], 'entry_name_snapshot' => $row['name'],
+					'rank_number' => $row['rank'], 'metrics' => $row['metrics'],
+				], $window['rows'])];
+			} else {
+				(new StandingsSnapshotSynchronizer($database))->synchronize($projectId, $stageId, 0, $context, $groupId);
+				$current = $reader->current($projectId, $stageId, $scope, $groupId);
+				if ($compareEnabled && $rounds !== [] && $current['snapshot'] !== null) {
+					$showPrevious = true;
+					if (count($rounds) === 1) {
+						$previousRanks = array_column($current['rows'], 'rank_number', 'project_entry_id');
+					} else {
+						try {
+							$input = (new StandingsRecalculator($database, $reader))->inputForCalculation($context, $scope, true);
+							$previousRanks = (new StandingsRoundWindow())->previousForCurrent($context['contract'], $scope, $rounds, $input);
+						} catch (\Throwable $exception) {
+							// A comparison must not make the published standings unavailable.
+							\Joomla\CMS\Log\Log::add('Previous standings positions are unavailable.', \Joomla\CMS\Log\Log::WARNING, 'com_joomleague.standings');
+						}
+					}
+				}
+			}
 		} catch (\Throwable $exception) {
 			return ['error' => 'COM_JOOMLEAGUE_STANDINGS_UNAVAILABLE'];
 		}
 
-		if ($current['snapshot'] === null) {
+		if (!$history && $current['snapshot'] === null) {
 			return ['error' => 'COM_JOOMLEAGUE_STANDINGS_VIEW_EMPTY', 'project' => $context['project']];
 		}
 
@@ -93,6 +184,8 @@ final class StandingsModel extends BaseDatabaseModel
 		// on several rows, so rank_number cannot identify a single boundary.
 		// Resolve positions before any row-limit windowing happens.
 		$this->markZoneBoundaries($rows, $params);
+		$positionZones = StandingsZoneRanges::parse((string) ($templateConfig['position_zones'] ?? ''));
+		StandingsZoneRanges::annotate($rows, $positionZones);
 
 		// The row-limit window still centres on the highlighted entry even
 		// when its visual style is "none" — centring and the visual cue are
@@ -102,7 +195,37 @@ final class StandingsModel extends BaseDatabaseModel
 		}
 
 		$standingsType = (string) ($context['standings_type'] ?? 'team_table');
-		$formEnabled = $standingsType !== 'race_results'
+		$supportsFinalOutcomes = ($context['contract']['mode'] ?? '') === 'head_to_head'
+			&& ($context['contract']['included_result_statuses'] ?? []) === ['final'];
+		$recentPosition = $supportsFinalOutcomes && ($templateConfig['show_table'] ?? true)
+			? (int) ($templateConfig['recent_results_position'] ?? 0) : 0;
+		$recent = [];
+		if ($recentPosition > 0 && $rows !== []) {
+			$entryIds = array_values(array_unique(array_map(static fn ($row): int => (int) $row->project_entry_id, $rows)));
+			$viewLevels = Factory::getApplication()->getIdentity()->getAuthorisedViewLevels();
+			$allowedRounds = null;
+			$useCurrentRound = !empty($templateConfig['recent_results_current_round']);
+			$useStandingsRange = $history && (!$useCurrentRound || ($templateConfig['recent_results_follow_standings_range'] ?? true));
+			$roundOrder = $useCurrentRound && !$useStandingsRange;
+			if ($useStandingsRange) {
+				$first = $from > 0 ? array_search($from, $roundIds, true) : 0;
+				$last = array_search($through, $roundIds, true);
+				$allowedRounds = array_slice($roundIds, $first, $last - $first + 1);
+			} elseif ($roundOrder) {
+				$recentStage = $stageId ?? $this->singlePublishedStage($database, $projectId);
+				$allowedRounds = $recentStage === null ? [] : $this->roundsThroughCurrent($database, $context['project'], $recentStage);
+			}
+			$program = $allowedRounds === [] ? [] : (new ProgrammeReader($database))
+				->forProject($projectId, $entryIds, $viewLevels, stageId: $stageId, finalsOnly: true);
+			$recent = (new StandingsRecentResults())->collect(
+				$program, $entryIds, (int) ($templateConfig['recent_results_count'] ?? 5),
+				(string) ($context['contract']['outcome_source'] ?? 'root_numeric'),
+				$provider->resolve($projectId, 'results'),
+				(int) \Joomla\CMS\Component\ComponentHelper::getParams('com_joomleague')->get('site_club_id', 0),
+				$allowedRounds, $context, $roundOrder,
+			);
+		}
+		$formEnabled = $recentPosition === 0 && !$history && $standingsType !== 'race_results'
 			&& (string) ($context['profile']['contest']['type'] ?? '') === 'head_to_head'
 			&& (int) $params->get('form_enabled', 0) === 1;
 		$form = [];
@@ -111,17 +234,22 @@ final class StandingsModel extends BaseDatabaseModel
 			$entryIds = array_values(array_unique(array_map(static fn ($row) => (int) $row->project_entry_id, $rows)));
 			$outcomeSource = (string) ($context['contract']['outcome_source'] ?? 'root_numeric');
 			$includedStatuses = $context['contract']['included_result_statuses'] ?? ['final'];
-			$form = $reader->recentForm($projectId, $stageId, $entryIds, $formCount, $outcomeSource, $includedStatuses);
+			$form = $reader->recentForm($projectId, $stageId, $entryIds, $formCount, $outcomeSource, $includedStatuses, $groupId !== null ? $context : null);
 			// recentForm() returns most-recent-first (natural for "trim to
 			// the last N"); flip to chronological order so the template can
 			// render oldest-to-newest, most recent result on the right.
 			$form = array_map('array_reverse', $form);
 		}
 
-		$highlightStyle = (string) $params->get('highlight_style', 'row');
-		if (!\in_array($highlightStyle, ['row', 'text', 'none'], true)) {
-			$highlightStyle = 'row';
-		}
+		$menuHighlightStyle = (string) $params->get('highlight_style', '');
+		$favorites = new StandingsHighlights($database);
+		$placement = $templateConfig['favorite_color_placement'] ?? 'default';
+		$customFavoriteStyle = $placement !== 'default' && $menuHighlightStyle === '' && $highlightEntryId === 0;
+		$highlightStyle = StandingsHighlights::style($menuHighlightStyle, $templateConfig);
+		$highlightEntryIds = $favorites->entries($projectId, $rows, $highlightEntryId, $customFavoriteStyle);
+		$navigationFavoriteIds = ($templateConfig['participant_navigation_scope'] ?? 'none') === 'favorites'
+			? ($highlightEntryId > 0 || $customFavoriteStyle ? $favorites->entries($projectId, $rows, 0) : $highlightEntryIds)
+			: [];
 
 		$highlightColorRow = $this->sanitizeColor((string) $params->get('highlight_color_row', '#ffc107'), '#ffc107');
 		$highlightColorText = $this->sanitizeColor((string) $params->get('highlight_color_text', '#000000'), '#000000');
@@ -134,9 +262,38 @@ final class StandingsModel extends BaseDatabaseModel
 		// always submits a value, whichever way the admin sets it.
 		return [
 			'project' => $context['project'],
+			'participant_labels' => (new \Joomleague\Component\Joomleague\Site\Service\StandingsParticipantLabels($database))->labels($projectId, $rows, (string) ($templateConfig['participant_name_format'] ?? 'snapshot')),
+			'participant_presentation' => ($templateConfig['show_table'] ?? true)
+				? (new StandingsParticipantMarks($database))->forEntries($projectId, $rows, $templateConfig) : [],
+			'navigation_favorite_entry_ids' => $navigationFavoriteIds,
 			'stage' => $context['stage'],
+			'group' => $group,
+			'available_groups' => $groups,
+			'available_rounds' => $historyEnabled ? $rounds : [],
+			'round_halves' => $historyEnabled ? StandingsRoundWindow::halves($rounds) : [],
+			'pagination_rounds' => $paginationEnabled ? $rounds : [],
+			'pagination_anchor' => $paginationAnchor,
+			'from_round_id' => $from,
+			'through_round_id' => $through,
+			'previous_ranks' => $previousRanks,
+			'position_zones' => $positionZones,
+			'favorite_style' => !$customFavoriteStyle ? null : [
+				'placement' => $placement,
+				'background' => $templateConfig['favorite_background_color'] ?? '',
+				'text' => $templateConfig['favorite_text_color'] ?? '',
+				'bold' => (bool) ($templateConfig['favorite_text_bold'] ?? false),
+			],
+			'favorite_legend_color' => !empty($templateConfig['position_zone_favorite_legend']) && $favorites->hasProjectFavorite($projectId)
+				? ($placement !== 'default' ? ($templateConfig['favorite_background_color'] ?? '') : $highlightColorRow)
+				: null,
+			'show_previous_position' => $showPrevious,
+			'menu_item_id' => Factory::getApplication()->getInput()->getInt('Itemid', 0),
 			'standings_type' => $standingsType,
+			'outcome_links_supported' => $supportsFinalOutcomes,
+			'recent_results_position' => $recentPosition,
+			'recent_results' => $recent,
 			'columns' => $this->buildColumns($context['contract']['metrics'] ?? [], $params->get('metric_codes', []), (int) $params->get('combined_score_format', 0) === 1),
+			'metric_definitions' => $context['contract']['metrics'] ?? [],
 			'short_labels' => (int) $params->get('short_labels', 0) === 1,
 			'short_label_tooltips' => (int) $params->get('short_label_tooltips', 1) === 1,
 			'snapshot' => $current['snapshot'],
@@ -144,6 +301,7 @@ final class StandingsModel extends BaseDatabaseModel
 			'scope' => $scope,
 			'available_scopes' => $context['available_scopes'],
 			'highlight_entry_id' => $highlightEntryId,
+			'highlight_entry_ids' => $highlightEntryIds,
 			'highlight_style' => $highlightStyle,
 			'highlight_color_row' => $highlightColorRow,
 			'highlight_color_text' => $highlightColorText,
@@ -153,7 +311,55 @@ final class StandingsModel extends BaseDatabaseModel
 			'responsive_columns' => (int) $params->get('responsive_columns', 0) === 1,
 			'form_enabled' => $formEnabled,
 			'form' => $form,
+			'adjustment_notes' => !empty($templateConfig['show_standing_adjustments'])
+				? (new \Joomleague\Component\Joomleague\Site\Service\StandingsAdjustmentNotes($database))->forEntries(
+					$projectId,
+					$stageId === null ? null : (int) $stageId,
+					$scope,
+					array_map(static fn ($row): int => (int) $row->project_entry_id, $rows)
+				)
+				: [],
 		];
+	}
+
+	private function roundsThroughCurrent(DatabaseInterface $database, object $project, int $stageId): array
+	{
+		$clock = new ProjectRoundClock($database);
+		$rounds = $clock->rounds((int) $project->id, $stageId);
+		$mode = (string) $project->current_round_mode;
+		$matches = in_array($mode, ['first_match', 'last_match'], true) ? $clock->scheduledMatches((int) $project->id, $stageId) : [];
+		try {
+			$zone = new \DateTimeZone((string) ($project->timezone ?: Factory::getApplication()->get('offset', 'UTC')));
+		} catch (\Exception $exception) {
+			return [];
+		}
+		$selected = ProjectRoundClock::activeRoundId($rounds, $matches, $mode, (int) ($project->manual_round_id ?? 0) ?: null,
+			(int) ($project->auto_advance_seconds ?? 0), $zone, new \DateTimeImmutable('now'));
+		$ids = array_map('intval', array_column($rounds, 'id'));
+		$index = array_search($selected, $ids, true);
+		return $index === false ? [] : array_slice($ids, 0, $index + 1);
+	}
+
+	private function singlePublishedStage(DatabaseInterface $database, int $projectId): ?int
+	{
+		$query = $database->getQuery(true)
+			->select('id')->from($database->quoteName('#__joomleague_project_stage'))
+			->where('project_id = :project')->where('published = 1')
+			->bind(':project', $projectId, \Joomla\Database\ParameterType::INTEGER);
+		$ids = $database->setQuery($query, 0, 2)->loadColumn();
+		return count($ids) === 1 ? (int) $ids[0] : null;
+	}
+
+	private function publishedRounds(DatabaseInterface $database, int $projectId, int $stageId): array
+	{
+		$query = $database->getQuery(true)
+			->select(['id', 'name', 'end_date'])
+			->from($database->quoteName('#__joomleague_project_round'))
+			->where('project_id = :project')->where('stage_id = :stage')->where('published = 1')
+			->bind(':project', $projectId, \Joomla\Database\ParameterType::INTEGER)
+			->bind(':stage', $stageId, \Joomla\Database\ParameterType::INTEGER)
+			->order('sequence_number ASC');
+		return $database->setQuery($query)->loadObjectList();
 	}
 
 	private function isPublishedContext(DatabaseInterface $database, int $projectId, mixed $stageId): bool
@@ -259,14 +465,12 @@ final class StandingsModel extends BaseDatabaseModel
 		if ($allowed === []) {
 			return array_values(array_filter(
 				$metrics,
-				static fn (array $metric): bool => !\in_array((string) ($metric['operation'] ?? ''), ['status_order'], true)
+				static fn (array $metric): bool => !\in_array((string) ($metric['operation'] ?? ''), ['status_order'], true) && ($metric['default_column'] ?? true) !== false
 			));
 		}
 
-		return array_values(array_filter(
-			$metrics,
-			static fn (array $metric) => \in_array(strtolower((string) ($metric['code'] ?? '')), $allowed, true)
-		));
+		$byCode = array_column($metrics, null, 'code');
+		return array_values(array_map(static fn ($code) => $byCode[$code], array_values(array_filter(array_unique($allowed), static fn ($code) => isset($byCode[$code])))));
 	}
 
 	/**
@@ -323,7 +527,7 @@ final class StandingsModel extends BaseDatabaseModel
 					continue;
 				}
 				$emitted[$prefix] = true;
-				$columns[] = ['type' => 'combined', 'for' => $prefix . '_for', 'against' => $prefix . '_against', 'prefix' => $prefix];
+				$columns[] = ['type' => 'combined', 'for' => $prefix . '_for', 'against' => $prefix . '_against', 'prefix' => $prefix, 'definitions' => $definitions];
 				continue;
 			}
 

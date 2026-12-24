@@ -23,6 +23,12 @@ final class MigrationsModel extends BaseDatabaseModel
 		return $this->getDatabase()->setQuery($query)->loadObjectList();
 	}
 
+	/** @return array<string, int> */
+	public function getIssueCounts(): array
+	{
+		return (new MigrationarchiveModel(['dbo' => $this->getDatabase()]))->getIssueCounts();
+	}
+
 	/** @return array<string, mixed> */
 	public function getSourceInventory(): array
 	{

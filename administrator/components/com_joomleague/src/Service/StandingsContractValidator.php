@@ -8,7 +8,7 @@ defined('_JEXEC') or die;
 
 final class StandingsContractValidator
 {
-	private const OPERATIONS = ['count_matches', 'count_outcome', 'sum_root', 'sum_awards', 'difference', 'sum_segment_wins', 'sum_segment_values', 'sum_statistic', 'max_statistic', 'ratio', 'max_ratio', 'best_rank', 'status_order'];
+	private const OPERATIONS = ['count_matches', 'count_outcome', 'sum_root', 'sum_awards', 'sum_match_bonus', 'difference', 'sum_segment_wins', 'sum_segment_values', 'sum_statistic', 'max_statistic', 'ratio', 'max_ratio', 'best_rank', 'status_order'];
 	private const DIRECTIONS = ['asc', 'desc'];
 
 	/** @param array<string,mixed> $contract */
@@ -54,6 +54,7 @@ final class StandingsContractValidator
 			foreach (['source_metric', 'left_metric', 'right_metric'] as $reference) if (isset($metric[$reference]) && (!is_string($metric[$reference]) || !isset($known[$metric[$reference]]))) throw new \UnexpectedValueException('Standings metric references an unknown earlier metric.');
 			foreach (['segment_code', 'statistic_code', 'outcome'] as $field) if (isset($metric[$field])) $this->code($metric[$field], $field);
 			if (isset($metric['perspective']) && !in_array($metric['perspective'], ['own', 'opponent'], true)) throw new \UnexpectedValueException('Standings metric perspective is invalid.');
+			if (isset($metric['default_column']) && !is_bool($metric['default_column'])) throw new \UnexpectedValueException('Standings metric default column flag is invalid.');
 			if (isset($metric['when'])) $this->condition($metric['when'], 0);
 			if (in_array($metric['operation'], ['difference', 'ratio'], true) && (!isset($metric['left_metric'], $metric['right_metric']))) throw new \UnexpectedValueException('Derived standings metrics require both references.');
 			if ($metric['operation'] === 'max_statistic' && !isset($metric['statistic_code'])) throw new \UnexpectedValueException('Maximum statistic requires a statistic code.');
@@ -100,6 +101,7 @@ final class StandingsContractValidator
 			if (!is_array($clause) || !isset($metrics[$clause['metric'] ?? ''])) throw new \UnexpectedValueException('Standings ordering references an unknown metric.');
 			if (!in_array($clause['direction'] ?? null, self::DIRECTIONS, true) || !in_array($clause['nulls'] ?? null, ['first', 'last'], true)) throw new \UnexpectedValueException('Standings ordering clause is invalid.');
 			if (!in_array($clause['scope'] ?? 'overall', ['overall', 'head_to_head'], true)) throw new \UnexpectedValueException('Standings ordering scope is invalid.');
+			if (array_key_exists('recompute', $clause) && (!is_bool($clause['recompute']) || ($clause['scope'] ?? 'overall') !== 'head_to_head')) throw new \UnexpectedValueException('Standings ordering recompute requires a boolean head-to-head policy.');
 		}
 	}
 

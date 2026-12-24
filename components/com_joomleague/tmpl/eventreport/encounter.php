@@ -5,7 +5,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 
 $duels = []; $sets = []; $setColumns = []; $penaltyRounds = [];
-foreach ($data['segments'] as $segment) {
+foreach ($visibleSegments ?? $data['segments'] as $segment) {
     if ($segment->level_code === 'duel') { $duels[] = $segment; }
     elseif ($segment->level_code === 'penalty_round') { $penaltyRounds[] = $segment; }
     elseif ($segment->level_code === 'set') {
@@ -15,13 +15,14 @@ foreach ($data['segments'] as $segment) {
     }
 }
 ksort($setColumns, SORT_NUMERIC);
-$pairScore = static function (object $segment) use ($participants, $data, $formatValue): string {
+$scoreSeparator ??= ':';
+$pairScore = static function (object $segment) use ($participants, $data, $formatValue, $scoreSeparator): string {
     $scores = [];
     foreach ($participants as $participant) {
         $value = $data['valuesBySegment'][(int)$segment->id][(int)$participant->id] ?? null;
         $scores[] = $value ? $formatValue($value) : '-';
     }
-    return implode(':', $scores);
+    return implode($scoreSeparator, $scores);
 };
 ?>
 <div class="table-responsive">

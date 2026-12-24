@@ -1,0 +1,18 @@
+.com-joomleague-results .jl-results-picture {
+  max-height: 1.25em;
+  width: auto;
+}
+
+@keyframes jl-results-live-blink {
+  50% { opacity: 0; }
+}
+
+.com-joomleague-results .jl-results-live--blink {
+  animation: jl-results-live-blink 1s step-start infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .com-joomleague-results .jl-results-live--blink {
+    animation: none;
+  }
+}

@@ -21,6 +21,10 @@
 		<field name="current_round_mode" type="list" label="COM_JOOMLEAGUE_FIELD_CURRENT_ROUND_MODE_LABEL" description="COM_JOOMLEAGUE_FIELD_CURRENT_ROUND_MODE_DESC" default="start"><option value="manual">COM_JOOMLEAGUE_ROUND_MODE_MANUAL</option><option value="start">COM_JOOMLEAGUE_ROUND_MODE_START</option><option value="end">COM_JOOMLEAGUE_ROUND_MODE_END</option><option value="first_match">COM_JOOMLEAGUE_ROUND_MODE_FIRST_MATCH</option><option value="last_match">COM_JOOMLEAGUE_ROUND_MODE_LAST_MATCH</option></field>
 		<field name="auto_advance_seconds" type="number" label="COM_JOOMLEAGUE_FIELD_AUTO_ADVANCE_SECONDS_LABEL" description="COM_JOOMLEAGUE_FIELD_AUTO_ADVANCE_SECONDS_DESC" default="7200" min="0" step="1" />
 	</fieldset>
+	<fieldset name="editing" label="COM_JOOMLEAGUE_FIELDSET_PROJECT_MATCH_EDITING">
+		<field name="match_events_editor" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_FIELD_MATCH_EVENTS_EDITOR_LABEL" description="COM_JOOMLEAGUE_FIELD_MATCH_EVENTS_EDITOR_DESC" default="1" filter="integer"><option value="0">JNO</option><option value="1">JYES</option></field>
+		<field name="substitutions_editor" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_FIELD_SUBSTITUTIONS_EDITOR_LABEL" description="COM_JOOMLEAGUE_FIELD_SUBSTITUTIONS_EDITOR_DESC" default="1" filter="integer"><option value="0">JNO</option><option value="1">JYES</option></field>
+	</fieldset>
 	<fieldset name="presentation" label="COM_JOOMLEAGUE_FIELDSET_PROJECT_PRESENTATION">
 		<field name="picture" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_PROJECT_PICTURE_LABEL" description="COM_JOOMLEAGUE_FIELD_PROJECT_PICTURE_DESC" types="images" directory="com_joomleague/projects" />
 	</fieldset>
@@ -36,6 +40,7 @@
 		<field name="id" type="text" label="JGLOBAL_FIELD_ID_LABEL" description="JGLOBAL_FIELD_ID_DESC" readonly="true" class="readonly" default="0" />
 	</fieldset>
 	<fieldset name="permissions" label="JFIELD_RULES_LABEL">
+		<field name="asset_id" type="hidden" filter="unset" />
 		<field name="rules" type="rules" label="JFIELD_RULES_LABEL" translate_label="false"
 			filter="rules" component="com_joomleague" section="project" validate="rules" />
 	</fieldset>

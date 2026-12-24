@@ -56,7 +56,7 @@ final class ProjectTemplateConfigRepository
 	 *
 	 * @param array<string,array<string,mixed>> $configs
 	 */
-	public function saveAll(int $projectId, array $configs, int $actorId): void
+	public function saveAll(int $projectId, array $configs, int $actorId, ?int $masterProjectId = null): void
 	{
 		if ($actorId < 0) {
 			throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_ERROR_ACTOR_INVALID');
@@ -66,6 +66,7 @@ final class ProjectTemplateConfigRepository
 
 		try {
 			$this->lockProject($projectId);
+			if ($masterProjectId !== null) $this->saveMaster($projectId, $masterProjectId, $actorId);
 			$profile = $this->loadProjectProfile($projectId);
 			$supported = $this->supportedTemplateCodes($profile);
 			$records = [];
@@ -76,6 +77,10 @@ final class ProjectTemplateConfigRepository
 				}
 
 				$this->registry->validateValues($templateCode, $params);
+				if (in_array($templateCode, ['ranking', 'race_results'], true)) {
+					\Joomleague\Component\Joomleague\Domain\Service\RankingColumnSelection::parse($params, array_column($profile['standings']['calculation']['metrics'] ?? [], 'code'));
+					if (array_key_exists('ordered_metric_codes', $params)) $params['ordered_metric_labels'] ??= '';
+				}
 
 				if ($params === []) {
 					$records[$templateCode] = null;
@@ -133,20 +138,45 @@ final class ProjectTemplateConfigRepository
 	/** @param array<string,mixed> $profile @return list<string> */
 	private function supportedTemplateCodes(array $profile): array
 	{
-		$defaults = $profile['template_defaults'] ?? null;
-		if (!is_array($defaults) || array_is_list($defaults)) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
-		$known = $this->registry->all();
-		foreach ($defaults as $code => $values) {
-			if (!isset($known[$code]) || !is_array($values) || array_is_list($values)) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
-			$this->registry->validateValues((string) $code, $values);
-		}
-		return array_keys($defaults);
+		return array_keys($this->registry->defaultsForProfile($profile));
 	}
 
 	private function lockProject(int $projectId): void
 	{
 		$query = $this->database->getQuery(true)->update($this->database->quoteName('#__joomleague_project'))->set($this->database->quoteName('id') . ' = ' . $this->database->quoteName('id'))->where('id = :projectId')->bind(':projectId', $projectId);
 		$this->database->setQuery($query)->execute();
+	}
+
+	/** Internal importer hook: caller owns the encompassing transaction. */
+	public function bindMasterInTransaction(int $projectId, int $masterId): void
+	{
+		$this->lockProject($projectId);
+		$this->saveMaster($projectId, $masterId, 0);
+	}
+
+	/** Called inside an existing transaction; lock the master before reading links. */
+	private function saveMaster(int $projectId, int $masterId, int $actorId): void
+	{
+		if ($masterId < 0 || $masterId === $projectId) throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_MASTER_INVALID');
+		$db = $this->database;
+		if ($masterId > 0) $this->lockProject($masterId);
+		$ids = array_unique([$projectId, $masterId]);
+		$query = $db->getQuery(true)->select(['id', 'sport_type_id', 'template_master_project_id'])->from($db->quoteName('#__joomleague_project'))->whereIn($db->quoteName('id'), $ids);
+		$rows = $db->setQuery($query)->loadObjectList('id');
+		if (!isset($rows[$projectId])) throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_MASTER_INVALID');
+		if ($masterId > 0) {
+			if (!isset($rows[$masterId]) || (int) $rows[$masterId]->sport_type_id !== (int) $rows[$projectId]->sport_type_id
+				|| (int) $rows[$masterId]->template_master_project_id > 0) throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_MASTER_INVALID');
+			$query = $db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__joomleague_project'))->where('template_master_project_id = :childOf')->bind(':childOf', $projectId);
+			if ((int) $db->setQuery($query)->loadResult() > 0) throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_MASTER_INVALID');
+		}
+		$value = $masterId > 0 ? $masterId : null;
+		$modified = gmdate('Y-m-d H:i:s');
+		$query = $db->getQuery(true)->update($db->quoteName('#__joomleague_project'))
+			->set('template_master_project_id = :masterId')->set('modified_by = :actorId')->set('modified = :modified')
+			->where('id = :projectId')->bind(':masterId', $value, \Joomla\Database\ParameterType::INTEGER)
+			->bind(':actorId', $actorId)->bind(':modified', $modified)->bind(':projectId', $projectId);
+		$db->setQuery($query)->execute();
 	}
 
 	private function findId(int $projectId, string $code): ?int

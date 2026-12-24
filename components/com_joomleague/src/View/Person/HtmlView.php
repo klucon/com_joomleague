@@ -15,21 +15,30 @@ namespace Joomleague\Component\Joomleague\Site\View\Person;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Router\Route;
+use Joomla\Database\DatabaseInterface;
 use Joomleague\Component\Joomleague\Site\Service\EntitySchemaBuilder;
 use Joomleague\Component\Joomleague\Site\Service\SeoMetadata;
 use Joomleague\Component\Joomleague\Site\Service\PublicViewGuard;
+use Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider;
 
 final class HtmlView extends BaseHtmlView
 {
 	/** @var array<string,mixed> */
 	public array $person = [];
+	public array $overallByProject = [];
 
 	public function display($tpl = null): void
 	{
 		$this->person = $this->getModel()->getPerson();
 		PublicViewGuard::requireItem($this->person, 'person');
+		$historyProjects = array_column($this->person['player_history']['history'] ?? [], 'project_id');
+		if ($historyProjects !== []) {
+			$this->overallByProject = (new ProjectTemplateProvider(Factory::getContainer()->get(DatabaseInterface::class)))
+				->overallForProjects($historyProjects);
+		}
 		$title = isset($this->person['person'])
 			? trim((string) $this->person['person']->first_name . ' ' . (string) $this->person['person']->last_name)
 			: Text::_('COM_JOOMLEAGUE_PERSON_VIEW_TITLE');

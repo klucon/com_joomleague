@@ -15,6 +15,7 @@ use Joomla\CMS\User\CurrentUserInterface;
 use Joomla\CMS\User\CurrentUserTrait;
 use Joomla\Database\ParameterType;
 use Joomleague\Component\Joomleague\Administrator\Service\ProjectEntryContextRepository;
+use Joomleague\Component\Joomleague\Administrator\Service\EntryMemberStatusService;
 use Joomleague\Component\Joomleague\Domain\Service\UuidFactory;
 
 final class EntrymemberModel extends AdminModel implements CurrentUserInterface
@@ -58,6 +59,19 @@ final class EntrymemberModel extends AdminModel implements CurrentUserInterface
 		return (new ProjectEntryContextRepository($this->getDatabase()))->get($entryId);
 	}
 
+	public function getItem($pk = null)
+	{
+		$item = parent::getItem($pk);
+		if (!$item || (int) ($item->id ?? 0) < 1 || !$this->canEditEntry((int) $item->entry_id, 'core.edit')) return $item;
+		foreach ((new EntryMemberStatusService($this->getDatabase()))->load((int) $item->id) as $kind => $row) {
+			$item->{'status_' . $kind} = (int) $row['is_active'];
+			$item->{$kind . '_start_round_id'} = $row['start_round_id'];
+			$item->{$kind . '_end_round_id'} = $row['end_round_id'];
+			$item->{$kind . '_detail'} = $row['detail'];
+		}
+		return $item;
+	}
+
 	public function save($data): bool
 	{
 		$memberId = (int) ($data['id'] ?? $this->getState($this->getName() . '.id'));
@@ -79,10 +93,17 @@ final class EntrymemberModel extends AdminModel implements CurrentUserInterface
 		$model = $entry->profile['entry_model'] ?? [];
 		$personType = strtolower(trim((string) ($data['member_person_type'] ?? '')));
 		$roleCode = trim((string) ($data['role_code'] ?? ''));
+		$preserveRole = false;
+		if ($memberId > 0) {
+			$stored = $this->getItem($memberId);
+			$preserveRole = $stored && (int) $stored->entry_id === $entryId
+				&& (int) $stored->person_id === (int) ($data['person_id'] ?? 0)
+				&& (string) $stored->role_code === $roleCode && (string) $stored->member_person_type === $personType;
+		}
 
 		if (($model['members_supported'] ?? false) !== true
 			|| !in_array($personType, $model['member_person_types'] ?? [], true)
-			|| ($roleCode !== '' && !$this->profileHasRole($entry->profile, $roleCode, $personType))) {
+			|| ($roleCode !== '' && !$this->profileHasRole($entry->profile, $roleCode, $personType, (int) $entry->project_id, $preserveRole))) {
 			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_ENTRYMEMBER_PROFILE_INVALID'));
 
 			return false;
@@ -98,7 +119,22 @@ final class EntrymemberModel extends AdminModel implements CurrentUserInterface
 			return false;
 		}
 
-		return parent::save($data);
+		$database = $this->getDatabase();
+		$database->transactionStart(true);
+		$statementGuard = null;
+		try {
+			$statementGuard = \Joomleague\Component\Joomleague\Administrator\Service\PostgresqlStatementGuard::attach($database);
+			if (!parent::save($data)) { $database->transactionRollback(true); return false; }
+			(new EntryMemberStatusService($database))->save((int) $this->getState($this->getName() . '.id'), (int) $entry->project_id, $data);
+			$database->transactionCommit(true);
+			return true;
+		} catch (\Throwable) {
+			$database->transactionRollback(true);
+			$this->setError(Text::_('COM_JOOMLEAGUE_MEMBER_STATUS_INVALID'));
+			return false;
+		} finally {
+			$statementGuard?->detach($database);
+		}
 	}
 
 	protected function getReorderConditions($table): array
@@ -187,9 +223,10 @@ final class EntrymemberModel extends AdminModel implements CurrentUserInterface
 	}
 
 	/** @param array<string, mixed> $profile */
-	private function profileHasRole(array $profile, string $roleCode, string $personType): bool
+	private function profileHasRole(array $profile, string $roleCode, string $personType, int $projectId, bool $preserveRole = false): bool
 	{
-		foreach ($profile['positions'] ?? [] as $position) {
+		$policy = new \Joomleague\Component\Joomleague\Administrator\Service\ProjectPositionPolicy($this->getDatabase());
+		foreach ($preserveRole ? $policy->available($projectId, $profile) : $policy->positions($projectId, $profile) as $position) {
 			if (($position['code'] ?? null) === $roleCode && ($position['person_type'] ?? null) === $personType) {
 				return true;
 			}

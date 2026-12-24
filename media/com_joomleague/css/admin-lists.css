@@ -14,3 +14,16 @@ body.com_joomleague:is(.view-matches, .view-positions, .view-projects, .view-spo
 body.com_joomleague:is(.view-matches, .view-positions, .view-projects, .view-sportprofiles) main .pagination {
     flex-wrap: wrap;
 }
+/* Round schedule: keep the team names readable; number and attendance need few characters. */
+#matchList [data-schedule-field="match_number"] {
+    width: 4.5rem;
+}
+#matchList [data-schedule-field="attendance"] {
+    width: 6.5rem;
+}
+#matchList select[data-schedule-field^="participant_slot_"] {
+    display: inline-block;
+    width: auto;
+    min-width: 11rem;
+    max-width: 16rem;
+}

@@ -11,6 +11,11 @@
 		</field>
 		<field name="display_name" type="text" label="COM_JOOMLEAGUE_FIELD_NAME_LABEL" description="COM_JOOMLEAGUE_FIELD_PROJECTENTRY_GROUP_NAME_DESC" maxlength="255" showon="entry_kind:group" />
 		<field name="entry_code" type="text" label="COM_JOOMLEAGUE_PROJECTENTRIES_COLUMN_CODE" description="COM_JOOMLEAGUE_FIELD_PROJECTENTRY_CODE_DESC" maxlength="100" />
+		<field name="picture" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_PROJECTENTRY_PICTURE" description="COM_JOOMLEAGUE_FIELD_PROJECTENTRY_PICTURE_DESC" types="images" directory="com_joomleague/projects" />
+		<field name="is_favorite" type="list" label="COM_JOOMLEAGUE_ENTRY_FAVORITE" description="COM_JOOMLEAGUE_ENTRY_FAVORITE_DESC" default="-1" filter="integer" validate="options">
+			<option value="-1">COM_JOOMLEAGUE_ENTRY_FAVORITE_AUTO</option>
+			<option value="0">JNO</option><option value="1">JYES</option>
+		</field>
 	</fieldset>
 	<fieldset name="competition" label="COM_JOOMLEAGUE_FIELDSET_COMPETITION_DATA">
 		<field name="seed_number" type="number" label="COM_JOOMLEAGUE_PROJECTENTRIES_COLUMN_SEED" description="COM_JOOMLEAGUE_FIELD_PROJECTENTRY_SEED_DESC" min="1" filter="uint" />

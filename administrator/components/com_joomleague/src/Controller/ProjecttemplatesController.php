@@ -44,7 +44,7 @@ final class ProjecttemplatesController extends BaseController
 		}
 
 		try {
-			$this->getModel('Projecttemplates')->saveSubmittedTemplates($projectId, (array) ($data['templates'] ?? []), (int) $this->app->getIdentity()->id);
+			$this->getModel('Projecttemplates')->saveSubmittedTemplates($projectId, (array) ($data['templates'] ?? []), (int) $this->app->getIdentity()->id, $data['template_master_project_id'] ?? null);
 			$this->app->enqueueMessage(Text::_('COM_JOOMLEAGUE_PROJECTTEMPLATES_SAVE_SUCCESS'));
 			$url = $stay ? 'index.php?option=com_joomleague&view=projecttemplates&project_id=' . $projectId : 'index.php?option=com_joomleague&view=projectpanel&project_id=' . $projectId;
 		} catch (\InvalidArgumentException|\UnexpectedValueException $exception) {

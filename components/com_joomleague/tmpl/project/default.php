@@ -25,6 +25,7 @@ $config = $this->templateConfig;
 		<div class="alert alert-warning"><?php echo Text::_($data['error']); ?></div>
 	<?php else : ?>
 		<?php $project = $data['project']; ?>
+		<?php echo LayoutHelper::render('joomleague.projectheading', ['project' => $project, 'view' => 'project'], JPATH_ROOT . '/components/com_joomleague/layouts'); ?>
 		<?php if ($config['show_hero'] ?? true) : ?><header class="border-bottom pb-3 mb-4">
 			<div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
 				<div>

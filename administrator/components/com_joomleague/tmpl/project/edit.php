@@ -28,6 +28,7 @@ $description = $this->form->getField('description');
 		<div class="row g-4">
 			<div class="col-12"><fieldset class="options-form"><legend><?php echo Text::_('COM_JOOMLEAGUE_FIELDSET_PROJECT_SCHEDULE'); ?></legend><?php echo $this->form->renderFieldset('schedule'); ?></fieldset></div>
 			<div class="col-12"><fieldset class="options-form"><legend><?php echo Text::_('COM_JOOMLEAGUE_FIELDSET_PROJECT_AUTOMATION'); ?></legend><?php echo $this->form->renderFieldset('automation'); ?></fieldset></div>
+			<div class="col-12"><fieldset class="options-form"><legend><?php echo Text::_('COM_JOOMLEAGUE_FIELDSET_PROJECT_MATCH_EDITING'); ?></legend><?php echo $this->form->renderFieldset('editing'); ?></fieldset></div>
 		</div>
 		<?php echo HTMLHelper::_('uitab.endTab'); ?>
 

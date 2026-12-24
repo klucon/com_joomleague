@@ -9,6 +9,8 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
+use Joomla\Database\DatabaseInterface;
+use Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider;
 use Joomleague\Component\Joomleague\Site\Service\PublicViewGuard;
 use Joomleague\Component\Joomleague\Site\Service\SeoMetadata;
 
@@ -16,10 +18,14 @@ final class HtmlView extends BaseHtmlView
 {
 	/** @var array<string,mixed> */
 	public array $rivals = [];
+	public array $overallByProject = [];
 	public function display($tpl = null): void
 	{
 		$this->rivals = $this->getModel()->getRivals();
 		PublicViewGuard::requireItem($this->rivals, 'club');
+		$projects = array_column($this->rivals['matches'], 'project_id');
+		$this->overallByProject = (new ProjectTemplateProvider(Factory::getContainer()->get(DatabaseInterface::class)))
+			->overallForProjects($projects);
 		$this->rivals['club']->logo = \Joomleague\Component\Joomleague\Site\Service\MediaResolver::image('club', $this->rivals['club']->logo);
 		$title = Text::sprintf('COM_JOOMLEAGUE_CLUBRIVALS_PAGE_TITLE', $this->rivals['club']->name);
 		$state = $this->rivals['pagination_state'];

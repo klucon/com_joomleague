@@ -141,7 +141,7 @@ final class MatchLineupRepository
 		$personType = (string) $member->member_person_type;
 		if (!in_array($personType, ['player', 'staff'], true)
 			|| !in_array($personType, $context['profile']['entry_model']['member_person_types'] ?? [], true)
-			|| !$this->validRole($context['profile'], (string) ($member->role_code ?? ''), $personType)) {
+			|| !$this->validRole($context['profile'], (string) ($member->role_code ?? ''), $personType, (int) $context['match']->project_id)) {
 			throw new \InvalidArgumentException('The roster member role is not allowed by the match profile.');
 		}
 
@@ -202,21 +202,21 @@ final class MatchLineupRepository
 			->from($this->database->quoteName('#__joomleague_match_lineup_change', 'lineup_change'))
 			->innerJoin($this->database->quoteName('#__joomleague_match_lineup_member', 'out_member') . ' ON out_member.id = lineup_change.outgoing_lineup_member_id')
 			->innerJoin($this->database->quoteName('#__joomleague_person', 'out_person') . ' ON out_person.id = out_member.person_id')
-			->innerJoin($this->database->quoteName('#__joomleague_match_lineup_member', 'in_member') . ' ON in_member.id = lineup_change.incoming_lineup_member_id')
-			->innerJoin($this->database->quoteName('#__joomleague_person', 'in_person') . ' ON in_person.id = in_member.person_id')
+			->leftJoin($this->database->quoteName('#__joomleague_match_lineup_member', 'in_member') . ' ON in_member.id = lineup_change.incoming_lineup_member_id')
+			->leftJoin($this->database->quoteName('#__joomleague_person', 'in_person') . ' ON in_person.id = in_member.person_id')
 			->where('lineup_change.match_id = :matchId')->where('lineup_change.match_participant_id = :participantId')
 			->bind(':matchId', $boundMatchId, ParameterType::INTEGER)->bind(':participantId', $boundParticipantId, ParameterType::INTEGER)
 			->order('lineup_change.sequence_number ASC, lineup_change.id ASC');
 		return $this->database->setQuery($query)->loadObjectList();
 	}
 
-	public function addSubstitution(int $matchId, int $participantId, int $outgoingId, int $incomingId, ?string $phaseCode, ?int $phaseSequence, ?string $clockValue, ?string $clockUnit, ?string $notes, int $actorId): int
+	public function addSubstitution(int $matchId, int $participantId, int $outgoingId, ?int $incomingId, ?string $phaseCode, ?int $phaseSequence, ?string $clockValue, ?string $clockUnit, ?string $notes, int $actorId): int
 	{
-		if ($actorId < 0 || $outgoingId < 1 || $incomingId < 1 || $outgoingId === $incomingId) throw new \InvalidArgumentException('Substitution identifiers are invalid.');
+		if ($actorId < 0 || $outgoingId < 1 || ($incomingId !== null && ($incomingId < 1 || $outgoingId === $incomingId))) throw new \InvalidArgumentException('Substitution identifiers are invalid.');
 		[$context] = $this->participantContext($matchId, $participantId);
 		if (!$this->substitutionsSupported($context['profile'])) throw new \InvalidArgumentException('The match profile does not support substitutions.');
 		$members = $this->playerLineupMap($matchId, $participantId);
-		if (!isset($members[$outgoingId], $members[$incomingId])) throw new \InvalidArgumentException('Substitution members must be players in the same match lineup.');
+		if (!isset($members[$outgoingId]) || ($incomingId !== null && !isset($members[$incomingId]))) throw new \InvalidArgumentException('Substitution members must be players in the same match lineup.');
 		$phaseCode = $this->phaseCode($context['profile'], $phaseCode);
 		if ($phaseSequence !== null && ($phaseSequence < 1 || $phaseCode === null)) throw new \InvalidArgumentException('A positive phase sequence requires a profile phase.');
 		$clockValue = $this->decimalOrNull($clockValue);
@@ -226,11 +226,12 @@ final class MatchLineupRepository
 		$substitutionContract = $context['profile']['lineup']['substitutions'] ?? [];
 		$maximum = (int) ($substitutionContract['maximum_per_scope'] ?? $context['profile']['lineup']['default_substitutes_allowed'] ?? 0);
 		$limitScope = (string) ($substitutionContract['limit_scope'] ?? 'match');
-		if ($maximum > 0) {
-			$scopeCount = count($changes);
+		if ($maximum > 0 && $incomingId !== null) {
+			$paired = array_filter($changes, static fn (object $change): bool => $change->incoming_lineup_member_id !== null);
+			$scopeCount = count($paired);
 			if ($limitScope === 'segment') {
 				if ($phaseCode === null || $phaseSequence === null) throw new \InvalidArgumentException('A substitution segment is required by the match profile.');
-				$scopeCount = count(array_filter($changes, static fn (object $change): bool => (string) $change->phase_code === $phaseCode && (int) $change->phase_sequence === $phaseSequence));
+				$scopeCount = count(array_filter($paired, static fn (object $change): bool => (string) $change->phase_code === $phaseCode && (int) $change->phase_sequence === $phaseSequence));
 			}
 			if ($scopeCount >= $maximum) throw new \InvalidArgumentException('The profile substitution limit has been reached.');
 		}
@@ -240,7 +241,7 @@ final class MatchLineupRepository
 		$record = (object) [
 			'uuid' => UuidFactory::v4(), 'match_id' => $matchId, 'match_participant_id' => $participantId,
 			'outgoing_lineup_member_id' => $outgoingId, 'incoming_lineup_member_id' => $incomingId,
-			'change_type' => 'substitution', 'sequence_number' => $sequence, 'phase_code' => $phaseCode,
+			'change_type' => $incomingId === null ? 'departure' : 'substitution', 'sequence_number' => $sequence, 'phase_code' => $phaseCode,
 			'phase_sequence' => $phaseSequence, 'clock_value' => $clockValue, 'clock_unit' => $clockUnit,
 			'notes' => $notes, 'created' => gmdate('Y-m-d H:i:s'), 'created_by' => $actorId,
 		];
@@ -323,12 +324,20 @@ final class MatchLineupRepository
 		foreach ($members as $id => $member) if ($member->lineup_status === 'starter') $active[$id] = true;
 		usort($changes, static fn (object $left, object $right): int => (int) $left->sequence_number <=> (int) $right->sequence_number);
 		foreach ($changes as $change) {
-			$outgoing = (int) $change->outgoing_lineup_member_id; $incoming = (int) $change->incoming_lineup_member_id;
-			if (!isset($members[$outgoing], $members[$incoming]) || !isset($active[$outgoing]) || isset($active[$incoming])) {
+			$outgoing = (int) $change->outgoing_lineup_member_id;
+			$incoming = $change->incoming_lineup_member_id === null ? null : (int) $change->incoming_lineup_member_id;
+			// An observed member's first recorded exit proves they were present,
+			// but says nothing about when they entered.
+			$observedExit = ($members[$outgoing]->lineup_status ?? null) === 'observed' && !isset($removed[$outgoing]);
+			if (!isset($members[$outgoing]) || (!isset($active[$outgoing]) && !$observedExit)
+				|| ($incoming !== null && (!isset($members[$incoming]) || isset($active[$incoming])))) {
 				throw new \InvalidArgumentException('The substitution sequence is inconsistent with the active lineup.');
 			}
-			if (!$reentrySupported && isset($removed[$incoming])) throw new \InvalidArgumentException('The match profile does not allow a player to re-enter.');
-			unset($active[$outgoing]); $active[$incoming] = true;
+			if ($incoming !== null) {
+				if (!$reentrySupported && isset($removed[$incoming])) throw new \InvalidArgumentException('The match profile does not allow a player to re-enter.');
+				$active[$incoming] = true;
+			}
+			unset($active[$outgoing]);
 			$removed[$outgoing] = true;
 		}
 	}
@@ -373,10 +382,10 @@ final class MatchLineupRepository
 	}
 
 	/** @param array<string,mixed> $profile */
-	private function validRole(array $profile, string $roleCode, string $personType): bool
+	private function validRole(array $profile, string $roleCode, string $personType, int $projectId): bool
 	{
 		if ($roleCode === '') return true;
-		foreach ($profile['positions'] ?? [] as $position) {
+		foreach ((new ProjectPositionPolicy($this->database))->positions($projectId, $profile) as $position) {
 			if (($position['code'] ?? null) === $roleCode && ($position['person_type'] ?? null) === $personType) return true;
 		}
 		return false;

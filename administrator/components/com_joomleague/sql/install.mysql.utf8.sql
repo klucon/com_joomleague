@@ -170,6 +170,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_statistic` (
   `abbreviation_key` VARCHAR(255) NULL DEFAULT NULL, `statistic_type` VARCHAR(100) NOT NULL DEFAULT 'basic',
   `scope` VARCHAR(100) NOT NULL, `value_type` VARCHAR(100) NOT NULL DEFAULT 'integer', `calculation_source` VARCHAR(100) NOT NULL DEFAULT 'manual',
   `source` VARCHAR(30) NOT NULL DEFAULT 'local', `source_checksum` CHAR(64) NULL DEFAULT NULL, `metadata_json` LONGTEXT NULL,
+  `formula_json` LONGTEXT NULL, `display_precision` SMALLINT NULL DEFAULT NULL, `public_views` VARCHAR(100) NULL DEFAULT NULL,
   `published` TINYINT NOT NULL DEFAULT 1, `ordering` INT NOT NULL DEFAULT 0,
   `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `created_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `modified` DATETIME NULL DEFAULT NULL, `modified_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -274,6 +275,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_season` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_project` (
+  `position_codes_json` TEXT NULL,
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `uuid` CHAR(36) NOT NULL,
   `competition_id` BIGINT UNSIGNED NOT NULL,
@@ -281,6 +283,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project` (
   `sport_type_id` BIGINT UNSIGNED NOT NULL,
   `profile_version_id` BIGINT UNSIGNED NOT NULL,
   `sport_variant_version_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `template_master_project_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `name` VARCHAR(255) NOT NULL,
   `alias` VARCHAR(255) NOT NULL DEFAULT '',
   `code` VARCHAR(100) NULL DEFAULT NULL,
@@ -291,7 +294,10 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project` (
   `end_date` DATE NULL DEFAULT NULL,
   `default_start_time` VARCHAR(5) NULL DEFAULT NULL,
   `current_round_mode` VARCHAR(30) NOT NULL DEFAULT 'start',
+  `manual_round_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `auto_advance_seconds` INT UNSIGNED NULL DEFAULT 7200,
+  `match_events_editor` TINYINT NOT NULL DEFAULT 1,
+  `substitutions_editor` TINYINT NOT NULL DEFAULT 1,
   `lifecycle_state` VARCHAR(30) NOT NULL DEFAULT 'draft',
   `description` TEXT NULL,
   `picture` VARCHAR(255) NULL DEFAULT NULL,
@@ -311,6 +317,8 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project` (
   KEY `idx_jl_project_competition` (`competition_id`),
   KEY `idx_jl_project_season` (`season_id`),
   KEY `idx_jl_project_profile` (`profile_version_id`),
+  KEY `idx_jl_project_template_master` (`template_master_project_id`),
+  CONSTRAINT `fk_jl_project_template_master` FOREIGN KEY (`template_master_project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE RESTRICT,
   KEY `idx_jl_project_state` (`published`, `lifecycle_state`, `ordering`),
   KEY `idx_jl_project_schedule` (`start_date`, `end_date`),
   CONSTRAINT `fk_jl_project_competition`
@@ -451,6 +459,22 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_template_config` (
     FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `#__joomleague_project_legacy_template` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `project_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `source_row_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `source_project_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `source_template` VARCHAR(100) NOT NULL,
+  `target_template` VARCHAR(100) NULL DEFAULT NULL,
+  `source_params` LONGTEXT NOT NULL,
+  `source_checksum` CHAR(64) NOT NULL,
+  `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_jl_project_legacy_template_project` (`project_id`),
+  CONSTRAINT `fk_jl_project_legacy_template_project`
+    FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `#__joomleague_club` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `uuid` CHAR(36) NOT NULL,
@@ -459,7 +483,11 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_club` (
   `short_name` VARCHAR(100) NOT NULL DEFAULT '',
   `country_code` VARCHAR(8) NULL DEFAULT NULL,
   `website` VARCHAR(2048) NULL DEFAULT NULL,
+  `contact_email` VARCHAR(254) NULL DEFAULT NULL,
   `logo` VARCHAR(255) NULL DEFAULT NULL,
+  `logo_small` VARCHAR(255) NULL DEFAULT NULL,
+  `logo_middle` VARCHAR(255) NULL DEFAULT NULL,
+  `logo_big` VARCHAR(255) NULL DEFAULT NULL,
   `founded_date` DATE NULL DEFAULT NULL,
   `dissolved_date` DATE NULL DEFAULT NULL,
   `description` TEXT NULL,
@@ -534,6 +562,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_team` (
   `logo` VARCHAR(255) NULL DEFAULT NULL,
   `picture` VARCHAR(255) NULL DEFAULT NULL,
   `description` TEXT NULL,
+  `notes` TEXT NULL,
   `external_code` VARCHAR(191) NULL DEFAULT NULL,
   `metadata_json` LONGTEXT NULL,
   `published` TINYINT NOT NULL DEFAULT 1,
@@ -552,6 +581,18 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_team` (
   KEY `idx_jl_team_state` (`published`, `ordering`),
   CONSTRAINT `fk_jl_team_club` FOREIGN KEY (`club_id`) REFERENCES `#__joomleague_club` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_project_favorite_team` (
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `team_id` BIGINT UNSIGNED NOT NULL,
+  `ordering` INT UNSIGNED NOT NULL,
+  PRIMARY KEY (`project_id`, `team_id`),
+  UNIQUE KEY `uq_jl_project_favorite_team_order` (`project_id`, `ordering`),
+  KEY `idx_jl_project_favorite_team_team` (`team_id`),
+  CONSTRAINT `fk_jl_project_favorite_team_project` FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_project_favorite_team_team` FOREIGN KEY (`team_id`) REFERENCES `#__joomleague_team` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_jl_project_favorite_team_order` CHECK (`ordering` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_organization_name_history` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -608,6 +649,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_person` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `uuid` CHAR(36) NOT NULL,
   `contact_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `contact_email` VARCHAR(254) NULL DEFAULT NULL,
   `club_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `first_name` VARCHAR(100) NOT NULL DEFAULT '',
   `last_name` VARCHAR(100) NOT NULL DEFAULT '',
@@ -648,10 +690,12 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_entry` (
   `uuid` CHAR(36) NOT NULL,
   `project_id` BIGINT UNSIGNED NOT NULL,
   `entry_kind` VARCHAR(20) NOT NULL,
+  `is_favorite` TINYINT NOT NULL DEFAULT -1 CHECK (`is_favorite` IN (-1,0,1)),
   `team_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `person_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `display_name` VARCHAR(255) NOT NULL DEFAULT '',
   `entry_code` VARCHAR(100) NULL DEFAULT NULL,
+  `picture` VARCHAR(255) NULL DEFAULT NULL,
   `seed_number` INT UNSIGNED NULL DEFAULT NULL,
   `bib_number` VARCHAR(50) NULL DEFAULT NULL,
   `included_in_standings` TINYINT NOT NULL DEFAULT 1,
@@ -677,6 +721,58 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_entry` (
   CONSTRAINT `chk_jl_project_entry_target` CHECK ((`entry_kind` = 'team' AND `team_id` IS NOT NULL AND `person_id` IS NULL) OR (`entry_kind` = 'person' AND `person_id` IS NOT NULL AND `team_id` IS NULL) OR (`entry_kind` = 'group' AND `team_id` IS NULL AND `person_id` IS NULL AND `display_name` <> ''))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `#__joomleague_project_group` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `stage_id` BIGINT UNSIGNED NOT NULL,
+  `parent_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `name` VARCHAR(255) NOT NULL,
+  `short_name` VARCHAR(100) NOT NULL DEFAULT '',
+  `alias` VARCHAR(255) NOT NULL DEFAULT '',
+  `code` VARCHAR(100) NULL DEFAULT NULL,
+  `picture` VARCHAR(1024) NOT NULL DEFAULT '',
+  `description` TEXT NULL,
+  `match_policy` VARCHAR(30) NOT NULL DEFAULT 'within_group',
+  `membership_policy` VARCHAR(30) NOT NULL DEFAULT 'include_descendants',
+  `results_policy` VARCHAR(30) NULL DEFAULT NULL,
+  `results_membership_policy` VARCHAR(30) NULL DEFAULT NULL,
+  `published` TINYINT NOT NULL DEFAULT 1,
+  `ordering` INT NOT NULL DEFAULT 0,
+  `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `modified` DATETIME NULL DEFAULT NULL,
+  `modified_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jl_project_group_uuid` (`uuid`),
+  UNIQUE KEY `uq_jl_project_group_scope` (`id`, `project_id`, `stage_id`),
+  UNIQUE KEY `uq_jl_project_group_code` (`project_id`, `stage_id`, `code`),
+  KEY `idx_jl_project_group_stage` (`stage_id`, `project_id`),
+  KEY `idx_jl_project_group_parent` (`parent_id`, `project_id`, `stage_id`),
+  KEY `idx_jl_project_group_state` (`project_id`, `stage_id`, `published`, `ordering`),
+  CONSTRAINT `fk_jl_project_group_stage` FOREIGN KEY (`stage_id`, `project_id`) REFERENCES `#__joomleague_project_stage` (`id`, `project_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_project_group_parent` FOREIGN KEY (`parent_id`, `project_id`, `stage_id`) REFERENCES `#__joomleague_project_group` (`id`, `project_id`, `stage_id`) ON DELETE RESTRICT,
+  CONSTRAINT `chk_jl_project_group_policy` CHECK (`match_policy` IN ('within_group', 'phase_results')),
+  CONSTRAINT `chk_jl_group_membership_policy` CHECK (`membership_policy` IN ('direct', 'include_descendants')),
+  CONSTRAINT `chk_jl_group_results_policy` CHECK (`results_policy` IS NULL OR `results_policy` IN ('within_group', 'phase_results')),
+  CONSTRAINT `chk_jl_group_results_membership` CHECK (`results_membership_policy` IS NULL OR `results_membership_policy` IN ('direct', 'include_children', 'include_descendants'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+-- Membership is M:N. Effective phase eligibility is validated by the application;
+-- stage_entry links may be replaced without deleting group membership.
+CREATE TABLE IF NOT EXISTS `#__joomleague_group_entry` (
+  `group_id` BIGINT UNSIGNED NOT NULL,
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `stage_id` BIGINT UNSIGNED NOT NULL,
+  `entry_id` BIGINT UNSIGNED NOT NULL,
+  `ordering` INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`group_id`, `entry_id`),
+  KEY `idx_jl_group_entry_scope` (`group_id`, `project_id`, `stage_id`),
+  KEY `idx_jl_group_entry_entry` (`entry_id`, `project_id`),
+  CONSTRAINT `fk_jl_group_entry_group` FOREIGN KEY (`group_id`, `project_id`, `stage_id`) REFERENCES `#__joomleague_project_group` (`id`, `project_id`, `stage_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_group_entry_entry` FOREIGN KEY (`entry_id`, `project_id`) REFERENCES `#__joomleague_project_entry` (`id`, `project_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `#__joomleague_stage_entry` (
   `stage_id` BIGINT UNSIGNED NOT NULL,
   `entry_id` BIGINT UNSIGNED NOT NULL,
@@ -698,7 +794,8 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_match` (
   `project_id` BIGINT UNSIGNED NOT NULL, `stage_id` BIGINT UNSIGNED NOT NULL, `round_id` BIGINT UNSIGNED NOT NULL,
   `code` VARCHAR(100) NULL DEFAULT NULL, `match_number` VARCHAR(100) NULL DEFAULT NULL, `contest_type` VARCHAR(100) NOT NULL DEFAULT 'head_to_head',
   `scheduled_start` DATETIME NULL DEFAULT NULL, `timezone` VARCHAR(100) NULL DEFAULT NULL, `duration_minutes` INT UNSIGNED NULL DEFAULT NULL,
-  `venue_id` BIGINT UNSIGNED NULL DEFAULT NULL, `attendance` BIGINT UNSIGNED NULL DEFAULT NULL, `status_code` VARCHAR(100) NOT NULL DEFAULT 'scheduled',
+  `venue_id` BIGINT UNSIGNED NULL DEFAULT NULL, `attendance` BIGINT UNSIGNED NULL DEFAULT NULL, `meeting_time` TIME NULL DEFAULT NULL, `status_code` VARCHAR(100) NOT NULL DEFAULT 'scheduled',
+  `included_in_standings` TINYINT NOT NULL DEFAULT 1,
   `description` TEXT NULL, `metadata_json` LONGTEXT NULL, `published` TINYINT NOT NULL DEFAULT 0, `ordering` INT NOT NULL DEFAULT 0,
   `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `created_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `modified` DATETIME NULL DEFAULT NULL, `modified_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -708,13 +805,15 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_match` (
   KEY `idx_jl_project_match_round` (`round_id`, `status_code`, `ordering`), KEY `idx_jl_project_match_venue` (`venue_id`),
   CONSTRAINT `fk_jl_project_match_project` FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jl_project_match_round` FOREIGN KEY (`round_id`, `stage_id`, `project_id`) REFERENCES `#__joomleague_project_round` (`id`, `stage_id`, `project_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_jl_project_match_venue` FOREIGN KEY (`venue_id`) REFERENCES `#__joomleague_venue` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_jl_project_match_venue` FOREIGN KEY (`venue_id`) REFERENCES `#__joomleague_venue` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `chk_jl_match_in_standings` CHECK (`included_in_standings` IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_match_participant` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, `uuid` CHAR(36) NOT NULL, `match_id` BIGINT UNSIGNED NOT NULL,
   `project_id` BIGINT UNSIGNED NOT NULL, `project_entry_id` BIGINT UNSIGNED NOT NULL, `role_code` VARCHAR(100) NOT NULL DEFAULT 'participant',
   `slot_number` INT UNSIGNED NOT NULL, `participation_status` VARCHAR(100) NULL DEFAULT NULL,
+  `standings_match_bonus` DECIMAL(30,9) NULL,
   `result_status` VARCHAR(100) NOT NULL DEFAULT 'scheduled', `result_rank` INT UNSIGNED NULL DEFAULT NULL,
   `metadata_json` LONGTEXT NULL, `published` TINYINT NOT NULL DEFAULT 1, `ordering` INT NOT NULL DEFAULT 0,
   `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `created_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -730,7 +829,8 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_participant` (
 CREATE TABLE IF NOT EXISTS `#__joomleague_match_result` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, `uuid` CHAR(36) NOT NULL, `match_id` BIGINT UNSIGNED NOT NULL,
   `result_type` VARCHAR(100) NOT NULL, `status_code` VARCHAR(100) NOT NULL DEFAULT 'draft', `outcome_code` VARCHAR(100) NULL DEFAULT NULL,
-  `finalized_at` DATETIME NULL DEFAULT NULL, `notes` TEXT NULL, `metadata_json` LONGTEXT NULL,
+  `finalized_at` DATETIME NULL DEFAULT NULL, `notes` TEXT NULL, `metadata_json` LONGTEXT NULL, `standings_contributions_json` TEXT NULL,
+  `standings_contributions_version` SMALLINT NULL,
   `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `created_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `modified` DATETIME NULL DEFAULT NULL, `modified_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`), UNIQUE KEY `uq_jl_match_result_uuid` (`uuid`), UNIQUE KEY `uq_jl_match_result_match` (`match_id`),
@@ -764,6 +864,23 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_score_value` (
   CONSTRAINT `chk_jl_match_score_value_payload` CHECK (`numeric_value` IS NOT NULL OR `text_value` IS NOT NULL OR `status_code` IS NOT NULL OR `result_rank` IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `#__joomleague_match_score_observation` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `match_id` BIGINT UNSIGNED NOT NULL,
+  `participant_id` BIGINT UNSIGNED NOT NULL,
+  `period_number` INT UNSIGNED NOT NULL,
+  `score_basis` VARCHAR(24) NOT NULL,
+  `numeric_value` DECIMAL(30,9) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jl_score_observation_uuid` (`uuid`),
+  UNIQUE KEY `uq_jl_score_observation_scope` (`match_id`, `period_number`, `participant_id`),
+  KEY `idx_jl_score_observation_participant` (`participant_id`, `match_id`),
+  CONSTRAINT `fk_jl_score_observation_participant` FOREIGN KEY (`participant_id`, `match_id`) REFERENCES `#__joomleague_match_participant` (`id`, `match_id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_jl_score_observation_period` CHECK (`period_number` > 0),
+  CONSTRAINT `chk_jl_score_observation_basis` CHECK (`score_basis` IN ('period_score', 'unspecified'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `#__joomleague_project_entry_member` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `uuid` CHAR(36) NOT NULL,
@@ -772,6 +889,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_entry_member` (
   `member_person_type` VARCHAR(50) NOT NULL,
   `role_code` VARCHAR(100) NULL DEFAULT NULL,
   `shirt_number` VARCHAR(20) NULL DEFAULT NULL,
+  `picture` VARCHAR(255) NULL DEFAULT NULL,
   `is_captain` TINYINT NOT NULL DEFAULT 0,
   `valid_from` DATE NULL DEFAULT NULL,
   `valid_until` DATE NULL DEFAULT NULL,
@@ -791,6 +909,25 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_entry_member` (
   CONSTRAINT `fk_jl_entry_member_entry` FOREIGN KEY (`entry_id`) REFERENCES `#__joomleague_project_entry` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jl_entry_member_person` FOREIGN KEY (`person_id`) REFERENCES `#__joomleague_person` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_jl_entry_member_dates` CHECK (`valid_until` IS NULL OR `valid_from` IS NULL OR `valid_until` >= `valid_from`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_entry_member_status` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `member_id` BIGINT UNSIGNED NOT NULL,
+  `status_code` VARCHAR(30) NOT NULL,
+  `is_active` TINYINT NOT NULL DEFAULT 0,
+  `start_round_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `end_round_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `detail` TEXT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jl_member_status_uuid` (`uuid`),
+  UNIQUE KEY `uq_jl_member_status_kind` (`member_id`, `status_code`),
+  CONSTRAINT `fk_jl_member_status_member` FOREIGN KEY (`member_id`) REFERENCES `#__joomleague_project_entry_member` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_member_status_start` FOREIGN KEY (`start_round_id`) REFERENCES `#__joomleague_project_round` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_jl_member_status_end` FOREIGN KEY (`end_round_id`) REFERENCES `#__joomleague_project_round` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `chk_jl_member_status_kind` CHECK (`status_code` IN ('injury','suspension','absence')),
+  CONSTRAINT `chk_jl_member_status_active` CHECK (`is_active` IN (0,1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_match_lineup_member` (
@@ -815,7 +952,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_lineup_member` (
   `modified_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_jl_match_lineup_uuid` (`uuid`),
-  UNIQUE KEY `uq_jl_match_lineup_person` (`match_participant_id`, `person_id`),
+  UNIQUE KEY `uq_jl_match_lineup_person` (`match_participant_id`, `person_id`, `member_person_type`),
   UNIQUE KEY `uq_jl_match_lineup_scope` (`id`, `match_id`, `match_participant_id`),
   KEY `idx_jl_match_lineup_match` (`match_id`, `match_participant_id`, `member_person_type`, `ordering`),
   KEY `idx_jl_match_lineup_source` (`source_entry_member_id`),
@@ -827,7 +964,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_lineup_member` (
 CREATE TABLE IF NOT EXISTS `#__joomleague_match_lineup_change` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, `uuid` CHAR(36) NOT NULL,
   `match_id` BIGINT UNSIGNED NOT NULL, `match_participant_id` BIGINT UNSIGNED NOT NULL,
-  `outgoing_lineup_member_id` BIGINT UNSIGNED NOT NULL, `incoming_lineup_member_id` BIGINT UNSIGNED NOT NULL,
+  `outgoing_lineup_member_id` BIGINT UNSIGNED NOT NULL, `incoming_lineup_member_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `change_type` VARCHAR(50) NOT NULL DEFAULT 'substitution', `sequence_number` INT UNSIGNED NOT NULL,
   `phase_code` VARCHAR(100) NULL DEFAULT NULL, `phase_sequence` INT UNSIGNED NULL DEFAULT NULL,
   `clock_value` DECIMAL(30,9) NULL DEFAULT NULL, `clock_unit` VARCHAR(50) NULL DEFAULT NULL,
@@ -840,6 +977,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_lineup_change` (
   CONSTRAINT `fk_jl_lineup_change_outgoing` FOREIGN KEY (`outgoing_lineup_member_id`, `match_id`, `match_participant_id`) REFERENCES `#__joomleague_match_lineup_member` (`id`, `match_id`, `match_participant_id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_jl_lineup_change_incoming` FOREIGN KEY (`incoming_lineup_member_id`, `match_id`, `match_participant_id`) REFERENCES `#__joomleague_match_lineup_member` (`id`, `match_id`, `match_participant_id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_jl_lineup_change_members` CHECK (`outgoing_lineup_member_id` <> `incoming_lineup_member_id`),
+  CONSTRAINT `chk_jl_lineup_change_departure` CHECK ((`change_type` = 'departure' AND `incoming_lineup_member_id` IS NULL) OR (`change_type` <> 'departure' AND `incoming_lineup_member_id` IS NOT NULL)),
   CONSTRAINT `chk_jl_lineup_change_sequence` CHECK (`sequence_number` > 0),
   CONSTRAINT `chk_jl_lineup_change_phase` CHECK (`phase_sequence` IS NULL OR `phase_sequence` > 0),
   CONSTRAINT `chk_jl_lineup_change_clock` CHECK (`clock_value` IS NULL OR `clock_value` >= 0)
@@ -850,6 +988,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_project_actor_role` (
   `actor_kind` VARCHAR(20) NOT NULL, `person_id` BIGINT UNSIGNED NULL DEFAULT NULL, `team_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `role_code` VARCHAR(100) NOT NULL, `person_type` VARCHAR(100) NOT NULL, `role_domain` VARCHAR(100) NOT NULL,
   `valid_from` DATE NULL DEFAULT NULL, `valid_until` DATE NULL DEFAULT NULL, `lifecycle_state` VARCHAR(30) NOT NULL DEFAULT 'active',
+  `picture` VARCHAR(255) NULL DEFAULT NULL,
   `notes` TEXT NULL, `metadata_json` LONGTEXT NULL, `published` TINYINT NOT NULL DEFAULT 1, `ordering` INT NOT NULL DEFAULT 0,
   `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `created_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `modified` DATETIME NULL DEFAULT NULL, `modified_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -914,7 +1053,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_event` (
   `source_event_type_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `event_code` VARCHAR(100) NOT NULL, `event_name_key` VARCHAR(255) NOT NULL,
   `event_person_type` VARCHAR(100) NULL DEFAULT NULL, `sequence_number` INT UNSIGNED NOT NULL,
-  `primary_lineup_member_id` BIGINT UNSIGNED NULL DEFAULT NULL, `primary_person_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `primary_lineup_member_id` BIGINT UNSIGNED NULL DEFAULT NULL, `primary_entry_member_id` BIGINT UNSIGNED NULL DEFAULT NULL, `primary_person_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `primary_name_snapshot` VARCHAR(255) NULL DEFAULT NULL,
   `secondary_lineup_member_id` BIGINT UNSIGNED NULL DEFAULT NULL, `secondary_person_id` BIGINT UNSIGNED NULL DEFAULT NULL,
   `secondary_name_snapshot` VARCHAR(255) NULL DEFAULT NULL,
@@ -935,6 +1074,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_event` (
   CONSTRAINT `fk_jl_match_event_participant` FOREIGN KEY (`match_participant_id`, `match_id`) REFERENCES `#__joomleague_match_participant` (`id`, `match_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jl_match_event_catalog` FOREIGN KEY (`source_event_type_id`) REFERENCES `#__joomleague_event_type` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_jl_match_event_primary_lineup` FOREIGN KEY (`primary_lineup_member_id`) REFERENCES `#__joomleague_match_lineup_member` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_jl_match_event_primary_entry_member` FOREIGN KEY (`primary_entry_member_id`) REFERENCES `#__joomleague_project_entry_member` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_jl_match_event_primary_person` FOREIGN KEY (`primary_person_id`) REFERENCES `#__joomleague_person` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_jl_match_event_secondary_lineup` FOREIGN KEY (`secondary_lineup_member_id`) REFERENCES `#__joomleague_match_lineup_member` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_jl_match_event_secondary_person` FOREIGN KEY (`secondary_person_id`) REFERENCES `#__joomleague_person` (`id`) ON DELETE RESTRICT,
@@ -1001,6 +1141,8 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_standing_adjustment` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_standing_snapshot` (
+  CONSTRAINT `chk_jl_standing_snapshot_group` CHECK (`group_key` >= 0),
+  `group_key` BIGINT NOT NULL DEFAULT 0,
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, `uuid` CHAR(36) NOT NULL,
   `project_id` BIGINT UNSIGNED NOT NULL, `stage_id` BIGINT UNSIGNED NULL DEFAULT NULL, `stage_key` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `scope_code` VARCHAR(100) NOT NULL, `standings_type` VARCHAR(100) NOT NULL, `profile_version_id` BIGINT UNSIGNED NOT NULL,
@@ -1026,18 +1168,22 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_standing_snapshot_row` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_standing_current` (
+  CONSTRAINT `chk_jl_standing_current_group` CHECK (`group_key` >= 0),
+  `group_key` BIGINT NOT NULL DEFAULT 0,
   `project_id` BIGINT UNSIGNED NOT NULL, `stage_key` BIGINT UNSIGNED NOT NULL DEFAULT 0, `scope_code` VARCHAR(100) NOT NULL, `snapshot_id` BIGINT UNSIGNED NOT NULL,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `updated_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-  PRIMARY KEY (`project_id`, `stage_key`, `scope_code`), UNIQUE KEY `uq_jl_standing_current_snapshot` (`snapshot_id`),
+  PRIMARY KEY (`project_id`, `stage_key`, `group_key`, `scope_code`), UNIQUE KEY `uq_jl_standing_current_snapshot` (`snapshot_id`),
   CONSTRAINT `fk_jl_standing_current_project` FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_jl_standing_current_snapshot` FOREIGN KEY (`snapshot_id`, `project_id`) REFERENCES `#__joomleague_standing_snapshot` (`id`, `project_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `#__joomleague_standing_freshness` (
+  CONSTRAINT `chk_jl_standing_freshness_group` CHECK (`group_key` >= 0),
+  `group_key` BIGINT NOT NULL DEFAULT 0,
   `project_id` BIGINT UNSIGNED NOT NULL, `stage_key` BIGINT UNSIGNED NOT NULL DEFAULT 0, `scope_code` VARCHAR(100) NOT NULL,
   `is_dirty` TINYINT UNSIGNED NOT NULL DEFAULT 1, `input_checksum` CHAR(64) NULL DEFAULT NULL,
   `dirty_at` DATETIME NULL DEFAULT NULL, `refreshed_at` DATETIME NULL DEFAULT NULL, `refreshed_by` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-  PRIMARY KEY (`project_id`, `stage_key`, `scope_code`),
+  PRIMARY KEY (`project_id`, `stage_key`, `group_key`, `scope_code`),
   CONSTRAINT `fk_jl_standing_freshness_project` FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE CASCADE,
   CONSTRAINT `chk_jl_standing_freshness_dirty` CHECK (`is_dirty` IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
@@ -1139,6 +1285,7 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_migration_batch` (
   `source_fingerprint` CHAR(64) NOT NULL,
   `state` VARCHAR(30) NOT NULL DEFAULT 'pending',
   `options_json` LONGTEXT NULL,
+  `required_import_format` SMALLINT NULL,
   `total_records` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `processed_records` BIGINT UNSIGNED NOT NULL DEFAULT 0,
   `imported_records` BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -1238,4 +1385,185 @@ CREATE TABLE IF NOT EXISTS `#__joomleague_match_encounter_revision` (
  UNIQUE KEY `uq_jl_encounter_revision_uuid` (`uuid`),
  KEY `idx_jl_encounter_revision_match` (`match_id`, `id`),
  CONSTRAINT `fk_jl_encounter_revision_match` FOREIGN KEY (`match_id`) REFERENCES `#__joomleague_project_match` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_prediction_game` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `name` VARCHAR(255) NOT NULL,
+  `alias` VARCHAR(255) NOT NULL DEFAULT '',
+  `published` SMALLINT NOT NULL DEFAULT 0,
+  `enabled` SMALLINT NOT NULL DEFAULT 0,
+  `settings_json` LONGTEXT NOT NULL,
+  `legacy_payload_json` LONGTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`uuid`),
+  CHECK (`published` IN (0,1)),
+  CHECK (`enabled` IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_prediction_member` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `game_id` BIGINT UNSIGNED NOT NULL,
+  `legacy_user_id` BIGINT UNSIGNED NOT NULL,
+  `user_id` BIGINT UNSIGNED NULL,
+  `approved` SMALLINT NOT NULL DEFAULT 0,
+  `show_profile` SMALLINT NOT NULL DEFAULT 0,
+  `alias_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `preferences_json` LONGTEXT NOT NULL,
+  `legacy_payload_json` LONGTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`uuid`),
+  FOREIGN KEY (`game_id`) REFERENCES `#__joomleague_prediction_game` (`id`) ON DELETE RESTRICT,
+  CHECK (`approved` IN (0,1)),
+  CHECK (`show_profile` IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_prediction_project` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `game_id` BIGINT UNSIGNED NOT NULL,
+  `project_id` BIGINT UNSIGNED NULL,
+  `legacy_project_id` BIGINT UNSIGNED NOT NULL,
+  `rules_json` LONGTEXT NOT NULL,
+  `published` SMALLINT NOT NULL DEFAULT 0,
+  `link_state` VARCHAR(20) NOT NULL,
+  `legacy_payload_json` LONGTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`uuid`),
+  FOREIGN KEY (`game_id`) REFERENCES `#__joomleague_prediction_game` (`id`) ON DELETE RESTRICT,
+  FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE RESTRICT,
+  CHECK (`published` IN (0,1)),
+  CHECK (`link_state` IN ('resolved','needs_review'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_prediction_result` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `game_id` BIGINT UNSIGNED NOT NULL,
+  `member_id` BIGINT UNSIGNED NULL,
+  `project_id` BIGINT UNSIGNED NULL,
+  `match_id` BIGINT UNSIGNED NULL,
+  `legacy_user_id` BIGINT UNSIGNED NOT NULL,
+  `legacy_project_id` BIGINT UNSIGNED NOT NULL,
+  `legacy_match_id` BIGINT UNSIGNED NOT NULL,
+  `home_value` DECIMAL(30,9) NULL,
+  `away_value` DECIMAL(30,9) NULL,
+  `points_value` DECIMAL(30,9) NULL,
+  `tip_json` LONGTEXT NOT NULL,
+  `link_state` VARCHAR(20) NOT NULL,
+  `legacy_payload_json` LONGTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`uuid`),
+  FOREIGN KEY (`game_id`) REFERENCES `#__joomleague_prediction_game` (`id`) ON DELETE RESTRICT,
+  FOREIGN KEY (`member_id`) REFERENCES `#__joomleague_prediction_member` (`id`) ON DELETE RESTRICT,
+  FOREIGN KEY (`project_id`) REFERENCES `#__joomleague_project` (`id`) ON DELETE RESTRICT,
+  FOREIGN KEY (`match_id`) REFERENCES `#__joomleague_project_match` (`id`) ON DELETE RESTRICT,
+  CHECK (`link_state` IN ('resolved','needs_review'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_prediction_template` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `game_id` BIGINT UNSIGNED NOT NULL,
+  `title` VARCHAR(255) NOT NULL DEFAULT '',
+  `template_code` VARCHAR(100) NOT NULL,
+  `params_text` LONGTEXT NOT NULL,
+  `published` SMALLINT NOT NULL DEFAULT 0,
+  `legacy_payload_json` LONGTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`uuid`),
+  FOREIGN KEY (`game_id`) REFERENCES `#__joomleague_prediction_game` (`id`) ON DELETE RESTRICT,
+  CHECK (`published` IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_prediction_admin` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `game_id` BIGINT UNSIGNED NOT NULL,
+  `legacy_user_id` BIGINT UNSIGNED NOT NULL,
+  `user_id` BIGINT UNSIGNED NULL,
+  `enabled` SMALLINT NOT NULL DEFAULT 0,
+  `legacy_payload_json` LONGTEXT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`uuid`),
+  FOREIGN KEY (`game_id`) REFERENCES `#__joomleague_prediction_game` (`id`) ON DELETE RESTRICT,
+  CHECK (`enabled` IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `#__joomleague_project_bracket` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `stage_id` BIGINT UNSIGNED NOT NULL,
+  `group_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `name` VARCHAR(255) NULL DEFAULT NULL,
+  `depth` SMALLINT NOT NULL DEFAULT 0,
+  `global_bestof` SMALLINT NOT NULL DEFAULT 0,
+  `global_matchday` SMALLINT NOT NULL DEFAULT 0,
+  `global_known` SMALLINT NOT NULL DEFAULT 0,
+  `global_fake` SMALLINT NOT NULL DEFAULT 0,
+  `leafed` SMALLINT NOT NULL DEFAULT 0,
+  `mirror` SMALLINT NOT NULL DEFAULT 0,
+  `hide` SMALLINT NOT NULL DEFAULT 0,
+  `trophy_picture` VARCHAR(1024) NULL DEFAULT NULL,
+  `extended` TEXT NULL,
+  `published` SMALLINT NOT NULL DEFAULT 1,
+  `modified` DATETIME NULL DEFAULT NULL,
+  `modified_by` BIGINT UNSIGNED NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jl_bracket_uuid` (`uuid`),
+  UNIQUE KEY `uq_jl_bracket_scope` (`id`, `project_id`, `stage_id`),
+  CONSTRAINT `fk_jl_bracket_stage` FOREIGN KEY (`stage_id`, `project_id`) REFERENCES `#__joomleague_project_stage` (`id`, `project_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_bracket_group` FOREIGN KEY (`group_id`, `project_id`, `stage_id`) REFERENCES `#__joomleague_project_group` (`id`, `project_id`, `stage_id`) ON DELETE RESTRICT,
+  CONSTRAINT `chk_jl_bracket_depth` CHECK (`depth` BETWEEN 0 AND 62 AND `hide` BETWEEN 0 AND 62),
+  CONSTRAINT `chk_jl_bracket_options` CHECK (`global_bestof` BETWEEN 0 AND 127 AND `global_matchday` BETWEEN 0 AND 127 AND `global_known` BETWEEN 0 AND 127 AND `global_fake` BETWEEN 0 AND 127 AND `leafed` BETWEEN 0 AND 127),
+  CONSTRAINT `chk_jl_bracket_flags` CHECK (`mirror` IN (0,1) AND `published` IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_bracket_node` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `bracket_id` BIGINT UNSIGNED NOT NULL,
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `stage_id` BIGINT UNSIGNED NOT NULL,
+  `position` BIGINT UNSIGNED NOT NULL,
+  `row_position` INT NOT NULL DEFAULT 0,
+  `entry_id` BIGINT UNSIGNED NULL DEFAULT NULL,
+  `bestof` SMALLINT NOT NULL DEFAULT 1,
+  `title` VARCHAR(255) NOT NULL DEFAULT '',
+  `content` TEXT NOT NULL,
+  `published` SMALLINT NOT NULL DEFAULT 1,
+  `is_leaf` SMALLINT NOT NULL DEFAULT 0,
+  `is_lock` SMALLINT NOT NULL DEFAULT 0,
+  `is_ready` SMALLINT NOT NULL DEFAULT 0,
+  `got_lc` SMALLINT NOT NULL DEFAULT 0,
+  `got_rc` SMALLINT NOT NULL DEFAULT 0,
+  `modified` DATETIME NULL DEFAULT NULL,
+  `modified_by` BIGINT UNSIGNED NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jl_bracket_node_uuid` (`uuid`),
+  UNIQUE KEY `uq_jl_bracket_node_position` (`bracket_id`, `position`),
+  UNIQUE KEY `uq_jl_bracket_node_scope` (`id`, `bracket_id`, `project_id`, `stage_id`),
+  CONSTRAINT `fk_jl_bracket_node_bracket` FOREIGN KEY (`bracket_id`, `project_id`, `stage_id`) REFERENCES `#__joomleague_project_bracket` (`id`, `project_id`, `stage_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_bracket_node_entry` FOREIGN KEY (`entry_id`, `project_id`) REFERENCES `#__joomleague_project_entry` (`id`, `project_id`) ON DELETE RESTRICT,
+  CONSTRAINT `chk_jl_bracket_node_position` CHECK (`position` > 0 AND `row_position` >= 0 AND `bestof` BETWEEN 0 AND 127),
+  CONSTRAINT `chk_jl_bracket_node_flags` CHECK (`published` IN (0,1) AND `is_leaf` IN (0,1) AND `is_lock` IN (0,1) AND `is_ready` IN (0,1) AND `got_lc` IN (0,1) AND `got_rc` IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `#__joomleague_bracket_match` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `uuid` CHAR(36) NOT NULL,
+  `bracket_id` BIGINT UNSIGNED NOT NULL,
+  `project_id` BIGINT UNSIGNED NOT NULL,
+  `stage_id` BIGINT UNSIGNED NOT NULL,
+  `node_id` BIGINT UNSIGNED NOT NULL,
+  `match_id` BIGINT UNSIGNED NOT NULL,
+  `modified` DATETIME NULL DEFAULT NULL,
+  `modified_by` BIGINT UNSIGNED NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_jl_bracket_match_uuid` (`uuid`),
+  UNIQUE KEY `uq_jl_bracket_match_pair` (`node_id`, `match_id`),
+  CONSTRAINT `fk_jl_bracket_match_node` FOREIGN KEY (`node_id`, `bracket_id`, `project_id`, `stage_id`) REFERENCES `#__joomleague_bracket_node` (`id`, `bracket_id`, `project_id`, `stage_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_jl_bracket_match_event` FOREIGN KEY (`match_id`, `project_id`) REFERENCES `#__joomleague_project_match` (`id`, `project_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_unicode_ci;

@@ -16,6 +16,10 @@ final class Pkg_JoomleagueInstallerScript
 {
 	private bool $countriesConnectorExisted = true;
 
+	private string $packageVersion = '';
+	private int $moduleCount = 0;
+	private int $pluginCount = 0;
+
 	public function preflight(string $type, InstallerAdapter $adapter): bool
 	{
 		if (!in_array($type, ['install', 'update'], true)) {
@@ -23,6 +27,14 @@ final class Pkg_JoomleagueInstallerScript
 		}
 
 		$this->loadLanguage($adapter);
+		$this->packageVersion = trim((string) ($adapter->getManifest()->version ?? ''));
+
+		// Counted from the package manifest so the report never states a stale number.
+		foreach ($adapter->getManifest()->files->file ?? [] as $file) {
+			$fileType = (string) $file['type'];
+			$this->moduleCount += $fileType === 'module' ? 1 : 0;
+			$this->pluginCount += $fileType === 'plugin' && (string) $file['group'] !== 'kluconcountries' ? 1 : 0;
+		}
 		$database = Factory::getContainer()->get(DatabaseInterface::class);
 		$query = $database->getQuery(true)->select('COUNT(*)')->from($database->quoteName('#__extensions'))
 			->where($database->quoteName('type') . ' = ' . $database->quote('plugin'))
@@ -120,7 +132,11 @@ final class Pkg_JoomleagueInstallerScript
 			}
 
 			if ($language->getTag() !== 'en-GB') {
-				$language->load('pkg_joomleague', $basePath, $language->getTag(), true, false);
+				// Translations ship in the separate language packages, which install them into the
+				// administrator language folder; the package ZIP itself carries only en-GB.
+				foreach (array_unique([JPATH_ADMINISTRATOR, $basePath]) as $translationPath) {
+					$language->load('pkg_joomleague', $translationPath, $language->getTag(), true, false);
+				}
 			}
 
 			return;
@@ -146,11 +162,11 @@ final class Pkg_JoomleagueInstallerScript
 
 		echo '<section class="mb-4">'
 			. '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3"><div>'
-			. '<div class="text-uppercase text-white small fw-bold mb-1 opacity-75">' . $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_REPORT_LABEL')) . '</div>'
+			. '<div class="text-uppercase text-body-secondary small fw-bold mb-1">' . $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_REPORT_LABEL')) . '</div>'
 			. '<h2 class="h4 mb-1 d-flex align-items-center gap-2"><span class="icon-shield" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_PREFLIGHT_TITLE')) . '</span></h2>'
-			. '<p class="text-white mb-0 opacity-75">' . $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_PREFLIGHT_DESC')) . '</p></div>'
-			. '<span class="badge text-bg-dark">' . $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_VERSION')) . '</span></div>'
+			. '<p class="text-body-secondary mb-0">' . $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_PREFLIGHT_DESC')) . '</p></div>'
+			. '<span class="badge text-bg-dark">' . $this->escape(Text::sprintf('PKG_JOOMLEAGUE_INSTALL_VERSION_NUMBER', $this->packageVersion)) . '</span></div>'
 			. '<div class="row g-2">' . $items . '</div></section>';
 	}
 
@@ -167,10 +183,13 @@ final class Pkg_JoomleagueInstallerScript
 		$areaItems = '';
 
 		foreach ($areas as $area) {
+			$areaText = $area['description'] === 'PKG_JOOMLEAGUE_INSTALL_INTEGRATIONS_DESC'
+				? Text::sprintf($area['description'], $this->moduleCount, $this->pluginCount)
+				: Text::_($area['description']);
 			$areaItems .= '<div class="col-12 col-lg-4"><article class="card h-100 shadow-sm border-0"><div class="card-body">'
 				. '<div class="text-success mb-3"><span class="' . $area['icon'] . ' fs-2" aria-hidden="true"></span></div>'
 				. '<h3 class="h5">' . $this->escape(Text::_($area['title'])) . '</h3>'
-				. '<p class="text-body-secondary mb-0">' . $this->escape(Text::_($area['description'])) . '</p>'
+				. '<p class="text-body-secondary mb-0">' . $this->escape($areaText) . '</p>'
 				. '</div></article></div>';
 		}
 
@@ -185,7 +204,7 @@ final class Pkg_JoomleagueInstallerScript
 			$stepItems .= '<div class="col-12 col-lg-4"><div class="d-flex gap-3 h-100">'
 				. '<span class="badge rounded-circle text-bg-primary fs-3 px-3 py-2 shadow-sm align-self-start">' . $step['number'] . '</span><div class="pt-1">'
 				. '<h3 class="h6 mb-1">' . $this->escape(Text::_($step['title'])) . '</h3>'
-				. '<p class="text-white small mb-0 opacity-75">' . $this->escape(Text::_($step['description'])) . '</p>'
+				. '<p class="text-body-secondary small mb-0">' . $this->escape(Text::_($step['description'])) . '</p>'
 				. '</div></div></div>';
 		}
 
@@ -199,17 +218,17 @@ final class Pkg_JoomleagueInstallerScript
 			. '<div class="d-flex flex-grow-1 align-items-stretch">'
 			. '<div class="d-flex align-items-center justify-content-center px-3 border-end border-success-subtle"><span class="icon-check-circle fs-3" aria-hidden="true"></span></div>'
 			. '<div class="p-3"><h2 class="h3 mb-1">' . $this->escape($title) . '</h2><p class="mb-0">' . $this->escape($description) . '</p></div></div>'
-			. '<div class="d-flex align-items-center p-3 pt-0 pt-lg-3"><a class="btn btn-dark btn-lg flex-shrink-0 d-inline-flex align-items-center gap-2 text-decoration-none" href="' . $this->escape($dashboardUrl) . '"><span class="icon-home" aria-hidden="true"></span><span>'
+			. '<div class="d-flex align-items-center p-3 pt-0 pt-lg-3"><a class="btn btn-dark btn-lg flex-shrink-0 d-inline-flex align-items-center gap-2 text-decoration-none text-white" href="' . $this->escape($dashboardUrl) . '"><span class="icon-home" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_OPEN_DASHBOARD')) . '</span></a></div></div>'
 			. '<div class="row g-3 mb-4">' . $areaItems . '</div>'
 			. '<div class="border-top border-bottom py-4 mb-4"><h2 class="h5 mb-3 d-flex align-items-center gap-2"><span class="icon-lightbulb" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_NEXT_TITLE')) . '</span></h2><div class="row g-4">' . $stepItems . '</div></div>'
 			. '<div class="d-flex flex-wrap gap-2">'
-			. '<a class="btn btn-primary d-inline-flex align-items-center gap-2 text-decoration-none" href="' . $this->escape($profilesUrl) . '"><span class="icon-list" aria-hidden="true"></span><span>'
+			. '<a class="btn btn-primary d-inline-flex align-items-center gap-2 text-decoration-none text-white" href="' . $this->escape($profilesUrl) . '"><span class="icon-list" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_OPEN_PROFILES')) . '</span></a>'
-			. '<a class="btn btn-primary d-inline-flex align-items-center gap-2 text-decoration-none" href="' . $this->escape($settingsUrl) . '"><span class="icon-options" aria-hidden="true"></span><span>'
+			. '<a class="btn btn-primary d-inline-flex align-items-center gap-2 text-decoration-none text-white" href="' . $this->escape($settingsUrl) . '"><span class="icon-options" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_OPEN_SETTINGS')) . '</span></a>'
-			. '<a class="btn btn-primary d-inline-flex align-items-center gap-2 text-decoration-none" href="' . $this->escape($modulesUrl) . '"><span class="icon-cube" aria-hidden="true"></span><span>'
+			. '<a class="btn btn-primary d-inline-flex align-items-center gap-2 text-decoration-none text-white" href="' . $this->escape($modulesUrl) . '"><span class="icon-cube" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_OPEN_MODULES')) . '</span></a>'
 			. '<button type="button" class="button-start-guidedtour btn btn-primary d-inline-flex align-items-center gap-2" data-gt-uid="com_joomleague.getting-started"><span class="icon-play" aria-hidden="true"></span><span>'
 			. $this->escape(Text::_('PKG_JOOMLEAGUE_INSTALL_START_GUIDE')) . '</span></button>'

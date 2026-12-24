@@ -32,7 +32,7 @@ $renderAction = function (array $item): void {
 		<span class="flex-grow-1">
 			<span class="d-flex flex-wrap align-items-center gap-2 mb-1">
 				<strong><?php echo Text::_($item[1]); ?></strong>
-				<?php if ($item[4] !== null) : ?><span class="badge bg-info text-dark"><?php echo $this->escape($item[4]); ?></span><?php endif; ?>
+				<?php if ($item[4] !== null) : ?><span class="badge bg-info"><?php echo $this->escape($item[4]); ?></span><?php endif; ?>
 			</span>
 			<span class="d-block text-body-secondary small"><?php echo Text::_($item[2]); ?></span>
 		</span>

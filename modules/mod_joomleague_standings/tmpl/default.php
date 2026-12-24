@@ -46,10 +46,13 @@ $moduleclassSfx = htmlspecialchars($params->get('moduleclass_sfx', ''), ENT_QUOT
 		};
 		$columnBaseKey = static fn (array $column): string => 'COM_JOOMLEAGUE_STANDING_METRIC_' . strtoupper($column['type'] === 'combined' ? $column['prefix'] . '_combined' : $column['code']);
 		$columnFullLabel = static function (array $column) use ($resolveLabel, $columnBaseKey): string {
+			if (isset($column['custom_label'])) return (string) $column['custom_label'];
+			if (isset($column['default_label']) && $resolveLabel($columnBaseKey($column)) === null) return (string) $column['default_label'];
 			$base = $columnBaseKey($column);
 			return $resolveLabel($base) ?? (string) ($column['definition']['label'] ?? $column['code'] ?? $column['prefix']);
 		};
 		$columnLabel = static function (array $column) use ($shortLabels, $resolveLabel, $columnBaseKey, $columnFullLabel): string {
+			if (isset($column['custom_label'])) return (string) $column['custom_label'];
 			if ($shortLabels) {
 				$short = $resolveLabel($columnBaseKey($column) . '_SHORT');
 				if ($short !== null) {
@@ -113,7 +116,7 @@ $moduleclassSfx = htmlspecialchars($params->get('moduleclass_sfx', ''), ENT_QUOT
 					$formColor = ['win' => '#198754', 'draw' => '#6c757d', 'loss' => '#dc3545'];
 					?>
 					<?php foreach ($standings['rows'] as $row) :
-						$isHighlighted = $highlightEntryId > 0 && (int) $row->project_entry_id === $highlightEntryId;
+						$isHighlighted = in_array((int) $row->project_entry_id, $standings['highlight_entry_ids'] ?? ($highlightEntryId > 0 ? [$highlightEntryId] : []), true);
 						$active = $isHighlighted && $highlightStyle !== 'none';
 						// Row background and text colour are independent, simultaneous choices —
 						// not two alternate modes. "Whole row" adds a background on top of

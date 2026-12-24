@@ -17,6 +17,7 @@ use Joomleague\Component\Joomleague\Domain\Service\StandingsReader;
 use Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider;
 use Joomleague\Component\Joomleague\Site\Service\RankingColumnFilter;
 use Joomleague\Component\Joomleague\Site\Service\PublicAccess;
+use Joomleague\Component\Joomleague\Site\Service\StandingsHighlights;
 
 // phpcs:disable PSR1.Files.SideEffects
 \defined('_JEXEC') or die;
@@ -159,18 +160,13 @@ class StandingsHelper
             $provider = new ProjectTemplateProvider($database);
             $templateConfig = $provider->supports($projectId, 'ranking')
                 ? $provider->resolve($projectId, 'ranking', $presentationOverrides)
-                : [];
+                : ($provider->supports($projectId, 'race_results') ? $provider->resolve($projectId, 'race_results') : []);
         } catch (\Throwable $moduleFailure) { \Joomla\CMS\Log\Log::add('mod_joomleague_standings failure: ' . get_debug_type($moduleFailure), \Joomla\CMS\Log\Log::WARNING, 'com_joomleague.modules');
             $templateConfig = [];
         }
 
-        $highlightStyle = (string) $params->get('highlight_style', '');
-        if ($highlightStyle === '') {
-            $highlightStyle = (string) ($templateConfig['favorite_highlight_mode'] ?? 'row');
-        }
-        if (!\in_array($highlightStyle, ['row', 'text', 'none'], true)) {
-            $highlightStyle = 'row';
-        }
+        $highlightStyle = StandingsHighlights::style((string) $params->get('highlight_style', ''), $templateConfig);
+        $highlightEntryIds = (new StandingsHighlights($database))->entries($projectId, $rows, $highlightEntryId);
 
         $highlightColorRow = $this->sanitizeColor((string) $params->get('highlight_color_row', '#ffc107'), '#ffc107');
         $highlightColorText = $this->sanitizeColor((string) $params->get('highlight_color_text', '#000000'), '#000000');
@@ -182,7 +178,11 @@ class StandingsHelper
         // radio pair always has exactly one option selected and therefore
         // always submits a value, whichever way the admin sets it.
         $columns = $this->buildColumns($context['contract']['metrics'] ?? [], $params->get('metric_codes', []), (int) $params->get('combined_score_format', 0) === 1);
-        $columns = (new RankingColumnFilter())->apply($columns, array_replace($templateConfig, $presentationOverrides));
+        if ($params->get('metric_codes', []) !== [] && $params->get('metric_codes', '') !== '') {
+            $presentationOverrides['ordered_metric_codes'] = '';
+            $presentationOverrides['ordered_metric_labels'] = '';
+        }
+        $columns = (new RankingColumnFilter())->apply($columns, array_replace($templateConfig, $presentationOverrides), $context['contract']['metrics'] ?? []);
 
         return [
             'project' => $context['project'],
@@ -194,6 +194,7 @@ class StandingsHelper
             'snapshot' => $current['snapshot'],
             'rows' => $rows,
             'highlight_entry_id' => $highlightEntryId,
+            'highlight_entry_ids' => $highlightEntryIds,
             'highlight_style' => $highlightStyle,
             'highlight_color_row' => $highlightColorRow,
             'highlight_color_text' => $highlightColorText,
@@ -287,10 +288,8 @@ class StandingsHelper
             return array_values(array_filter($metrics, static fn (array $metric): bool => ($metric['operation'] ?? '') !== 'status_order'));
         }
 
-        return array_values(array_filter(
-            $metrics,
-            static fn (array $metric) => \in_array(strtolower((string) ($metric['code'] ?? '')), $allowed, true)
-        ));
+        $byCode = array_column($metrics, null, 'code');
+        return array_values(array_map(static fn ($code) => $byCode[$code], array_values(array_filter(array_unique($allowed), static fn ($code) => isset($byCode[$code])))));
     }
 
     /**
@@ -345,7 +344,7 @@ class StandingsHelper
                     continue;
                 }
                 $emitted[$prefix] = true;
-                $columns[] = ['type' => 'combined', 'for' => $prefix . '_for', 'against' => $prefix . '_against', 'prefix' => $prefix];
+                $columns[] = ['type' => 'combined', 'for' => $prefix . '_for', 'against' => $prefix . '_against', 'prefix' => $prefix, 'definitions' => $definitions];
                 continue;
             }
 

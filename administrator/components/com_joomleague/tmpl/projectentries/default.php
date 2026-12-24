@@ -19,7 +19,7 @@ $kindLabels = [
 		<p class="mb-2"><?php echo Text::_('COM_JOOMLEAGUE_PROJECTENTRIES_INTRO'); ?></p>
 		<div class="d-flex flex-wrap gap-2">
 			<?php foreach ($this->entryModel['allowed_kinds'] as $kind) : ?>
-				<span class="badge bg-info text-dark"><?php echo Text::_($kindLabels[$kind]); ?></span>
+				<span class="badge bg-info"><?php echo Text::_($kindLabels[$kind]); ?></span>
 			<?php endforeach; ?>
 			<?php if ($this->entryModel['members_supported']) : ?>
 				<span class="badge bg-success"><?php echo Text::_('COM_JOOMLEAGUE_PROJECTENTRIES_MEMBERS_SUPPORTED'); ?></span>

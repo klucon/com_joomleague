@@ -12,6 +12,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\FormModel;
 use Joomla\Database\ParameterType;
 use Joomleague\Component\Joomleague\Domain\Service\CanonicalJson;
+use Joomleague\Component\Joomleague\Administrator\Service\LegacyTemplateArchive;
 use Joomleague\Component\Joomleague\Administrator\Service\ProjectTemplateConfigRepository;
 use Joomleague\Component\Joomleague\Administrator\Service\ProjectContextRepository;
 use Joomleague\Component\Joomleague\Administrator\Service\TemplateConfigResolver;
@@ -22,6 +23,12 @@ final class ProjecttemplatesModel extends FormModel
 {
 	/** @var list<array<string,mixed>> */
 	private array $templateGroups = [];
+
+	/** @return list<array{source_template: string, target_template: ?string, source_params: string, source_checksum: string}> */
+	public function getLegacyArchive(int $projectId): array
+	{
+		return (new LegacyTemplateArchive($this->getDatabase()))->forProject($projectId);
+	}
 
 	public function getProject(int $projectId): object
 	{
@@ -36,6 +43,8 @@ final class ProjecttemplatesModel extends FormModel
 		$registry = new TemplateDefinitionRegistry();
 		$resolver = new TemplateConfigResolver($registry);
 		$projectOverrides = (new ProjectTemplateConfigRepository($this->getDatabase(), $registry))->getAll($projectId);
+		$masterOverrides = (int) $project->template_master_project_id > 0
+			? (new ProjectTemplateConfigRepository($this->getDatabase(), $registry))->getAll((int) $project->template_master_project_id) : [];
 		$profileOverrides = $this->loadProfileOverrides((int) $project->profile_version_id, $registry);
 		$posted = Factory::getApplication()->getUserState('com_joomleague.edit.projecttemplates.data', []);
 		Factory::getApplication()->setUserState('com_joomleague.edit.projecttemplates.data', null);
@@ -45,12 +54,26 @@ final class ProjecttemplatesModel extends FormModel
 		$form = $this->loadForm('com_joomleague.projecttemplates', 'projecttemplates', ['control' => 'jform', 'load_data' => false]);
 		if (!$form instanceof Form) throw new \RuntimeException(Text::_('COM_JOOMLEAGUE_ERROR_FORM_LOAD'));
 		$form->setValue('project_id', null, $projectId);
+		$options = '<option value="0">JNONE</option>';
+		$db = $this->getDatabase();
+		$sportId = (int) $project->sport_type_id;
+		$query = $db->getQuery(true)->select(['id', 'name'])->from($db->quoteName('#__joomleague_project'))
+			->where('sport_type_id = :sportId')->where('template_master_project_id IS NULL')->where('id <> :projectId')
+			->bind(':sportId', $sportId)->bind(':projectId', $projectId)->order('name ASC, id ASC');
+		foreach ($db->setQuery($query)->loadObjectList() as $candidate) {
+			if ((int) $candidate->id !== (int) $project->template_master_project_id
+				&& !Factory::getApplication()->getIdentity()->authorise('joomleague.project.edit.rules', 'com_joomleague.project.' . (int) $candidate->id)) continue;
+			$options .= '<option value="' . (int) $candidate->id . '">' . htmlspecialchars((string) $candidate->name, ENT_XML1) . '</option>';
+		}
+		$form->setField(new SimpleXMLElement('<field name="template_master_project_id" type="list" filter="integer" label="COM_JOOMLEAGUE_TEMPLATE_MASTER_LABEL" description="COM_JOOMLEAGUE_TEMPLATE_MASTER_DESC">' . $options . '</field>'));
+		$form->setValue('template_master_project_id', null, $posted['template_master_project_id'] ?? (int) $project->template_master_project_id);
 
-		foreach (($project->profile['template_defaults'] ?? []) as $templateCode => $unusedDefaults) {
+		foreach ($registry->defaultsForProfile($project->profile) as $templateCode => $unusedDefaults) {
 			$definition = $registry->get((string) $templateCode);
-			$inherited = $resolver->resolveProfileTemplate((string) $templateCode, $project->profile, $profileOverrides[$templateCode] ?? []);
+			$inherited = $resolver->resolveProfileTemplate((string) $templateCode, $project->profile, $profileOverrides[$templateCode] ?? [], array_key_exists($templateCode, $projectOverrides) ? [] : ($masterOverrides[$templateCode] ?? []));
 			$currentOverrides = $projectOverrides[$templateCode] ?? [];
-			$effective = $resolver->resolveProfileTemplate((string) $templateCode, $project->profile, $profileOverrides[$templateCode] ?? [], $currentOverrides);
+			$effective = array_key_exists($templateCode, $projectOverrides)
+				? $resolver->resolveProfileTemplate((string) $templateCode, $project->profile, $profileOverrides[$templateCode] ?? [], $currentOverrides) : $inherited;
 			$fields = [];
 
 			foreach ($definition['fields'] as $fieldName => $metadata) {
@@ -68,7 +91,8 @@ final class ProjecttemplatesModel extends FormModel
 				$form->setValue($key . '_value', 'templates', $this->formatValue($value));
 				$fields[] = ['name' => $fieldName, 'label_key' => $metadata['label_key'], 'description_key' => $metadata['description_key'], 'inherited' => $inherited[$fieldName], 'effective' => $effective[$fieldName], 'enabled_field' => $form->getField($key . '_enabled', 'templates'), 'value_field' => $form->getField($key . '_value', 'templates')];
 			}
-			$this->templateGroups[] = ['code' => $templateCode, 'name_key' => $definition['name_key'], 'description_key' => $definition['description_key'], 'fields' => $fields];
+			$this->templateGroups[] = ['code' => $templateCode, 'name_key' => $definition['name_key'], 'description_key' => $definition['description_key'], 'fields' => $fields,
+				'available_metrics' => in_array($templateCode, ['ranking', 'race_results'], true) ? array_column($project->profile['standings']['calculation']['metrics'] ?? [], 'code') : []];
 		}
 		return $form;
 	}
@@ -76,12 +100,21 @@ final class ProjecttemplatesModel extends FormModel
 	/** @return list<array<string,mixed>> */
 	public function getTemplateGroups(): array { return $this->templateGroups; }
 
-	public function saveSubmittedTemplates(int $projectId, array $submitted, int $actorId): void
+	public function saveSubmittedTemplates(int $projectId, array $submitted, int $actorId, mixed $masterProjectId = null): void
 	{
 		$project = $this->getProject($projectId);
+		if ($masterProjectId !== null) {
+			$parsed = filter_var($masterProjectId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+			if ($parsed === false) throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_MASTER_INVALID');
+			$masterProjectId = (int) $parsed;
+			if ($masterProjectId > 0 && $masterProjectId !== (int) $project->template_master_project_id
+				&& !Factory::getApplication()->getIdentity()->authorise('joomleague.project.edit.rules', 'com_joomleague.project.' . $masterProjectId)) {
+				throw new \InvalidArgumentException('JERROR_ALERTNOAUTHOR');
+			}
+		}
 		$registry = new TemplateDefinitionRegistry();
 		$configs = [];
-		foreach (($project->profile['template_defaults'] ?? []) as $templateCode => $unusedDefaults) {
+		foreach ($registry->defaultsForProfile($project->profile) as $templateCode => $unusedDefaults) {
 			$definition = $registry->get((string) $templateCode);
 			$params = [];
 			foreach ($definition['fields'] as $fieldName => $metadata) {
@@ -94,7 +127,7 @@ final class ProjecttemplatesModel extends FormModel
 			$configs[(string) $templateCode] = $params;
 		}
 		$repository = new ProjectTemplateConfigRepository($this->getDatabase(), $registry);
-		$repository->saveAll($projectId, $configs, $actorId);
+		$repository->saveAll($projectId, $configs, $actorId, $masterProjectId);
 	}
 
 	/** @return array<string,array<string,mixed>> */
@@ -116,8 +149,10 @@ final class ProjecttemplatesModel extends FormModel
 	private function buildValueFieldXml(string $name, array $metadata): string
 	{
 		$attributes = ' name="' . $name . '" label="' . $metadata['label_key'] . '" description="' . $metadata['description_key'] . '"';
+		if (isset($metadata['max_length'])) $attributes .= ' maxlength="' . (int) $metadata['max_length'] . '"';
+		elseif (isset($metadata['multiline'])) $attributes .= ' maxlength="4096"';
 		if ($metadata['type'] === 'boolean') return '<field' . $attributes . ' type="radio" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>';
-		if ($metadata['type'] === 'integer') return '<field' . $attributes . ' type="number" step="1" />';
+		if ($metadata['type'] === 'integer') return '<field' . $attributes . ' type="number" step="1"' . (isset($metadata['min']) ? ' min="' . (int) $metadata['min'] . '"' : '') . (isset($metadata['max']) ? ' max="' . (int) $metadata['max'] . '"' : '') . ' />';
 		if (isset($metadata['enum'])) {
 			$options = '';
 			foreach ($metadata['enum'] as $option) {
@@ -126,7 +161,7 @@ final class ProjecttemplatesModel extends FormModel
 			}
 			return '<field' . $attributes . ' type="list">' . $options . '</field>';
 		}
-		return '<field' . $attributes . ' type="text" />';
+		return '<field' . $attributes . (isset($metadata['multiline']) ? ' type="textarea" rows="3" />' : ' type="text" />');
 	}
 
 	private function parseValue(mixed $value, array $metadata, string $labelKey): bool|int|string
@@ -134,7 +169,7 @@ final class ProjecttemplatesModel extends FormModel
 		if (!is_string($value) && !is_int($value)) {
 			throw new \InvalidArgumentException(Text::sprintf('COM_JOOMLEAGUE_PROJECTTEMPLATES_VALUE_INVALID', Text::_($labelKey)));
 		}
-		$value = is_string($value) ? trim($value) : $value;
+		$value = is_string($value) && !($metadata['preserve_whitespace'] ?? false) ? trim($value) : $value;
 		return match ($metadata['type']) {
 			'boolean' => in_array((string) $value, ['0', '1'], true)
 				? (string) $value === '1'

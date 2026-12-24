@@ -1,0 +1,151 @@
+.com-joomleague-eventreport .jl-activity {
+  --jl-activity-clock-width: 6.75rem;
+  --jl-activity-gap: 2rem;
+  --jl-activity-line: var(--bs-border-color, #dee2e6);
+  --jl-activity-accent: var(--bs-link-color, #0d6efd);
+  --jl-activity-bg: var(--bs-body-bg, #fff);
+  --jl-activity-text: var(--bs-body-color, #212529);
+  --jl-activity-muted: var(--bs-secondary-color, #495057);
+  --jl-activity-danger: var(--bs-danger, #dc3545);
+  --jl-activity-success: var(--bs-success, #198754);
+  color: var(--jl-activity-text);
+  background-color: var(--jl-activity-bg);
+}
+
+[data-bs-theme="dark"] .com-joomleague-eventreport .jl-activity {
+  --jl-activity-bg: #212529;
+  --jl-activity-text: #dee2e6;
+  --jl-activity-muted: #adb5bd;
+  --jl-activity-line: #495057;
+  --jl-activity-accent: #6ea8fe;
+  --jl-activity-danger: #ea868f;
+  --jl-activity-success: #75b798;
+}
+
+.com-joomleague-eventreport .jl-activity :is(h2, h3) {
+  color: inherit;
+}
+
+.com-joomleague-eventreport .jl-activity__phase {
+  margin-block: 1.75rem .5rem;
+  padding-block-end: .75rem;
+  border-block-end: 1px solid var(--jl-activity-line);
+  font-size: .9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.com-joomleague-eventreport .jl-activity__list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.com-joomleague-eventreport .jl-activity__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--jl-activity-clock-width) minmax(0, 1fr);
+  gap: var(--jl-activity-gap);
+  padding-block: 1.125rem;
+}
+
+.com-joomleague-eventreport .jl-activity__time {
+  min-width: 0;
+  padding-block-start: .125rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.com-joomleague-eventreport .jl-activity__clock {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.com-joomleague-eventreport .jl-activity__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.com-joomleague-eventreport .jl-activity__participant {
+  margin-block-end: .25rem;
+  color: var(--jl-activity-muted);
+  font-size: .9375rem;
+}
+
+.com-joomleague-eventreport .jl-activity__title {
+  display: block;
+  margin-block-end: .375rem;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+.com-joomleague-eventreport .jl-activity__people {
+  display: grid;
+  gap: .375rem;
+  line-height: 1.5;
+}
+
+.com-joomleague-eventreport .jl-activity__person {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: .5rem;
+}
+
+.com-joomleague-eventreport .jl-activity__person--out > span:first-child {
+  color: var(--jl-activity-danger);
+}
+
+.com-joomleague-eventreport .jl-activity__person--in > span:first-child {
+  color: var(--jl-activity-success);
+}
+
+.com-joomleague-eventreport .jl-activity--vertical .jl-activity__list::before {
+  content: "";
+  position: absolute;
+  inset-block: 1.75rem;
+  inset-inline-start: calc(var(--jl-activity-clock-width) + var(--jl-activity-gap) / 2);
+  border-inline-start: 2px solid var(--jl-activity-line);
+}
+
+.com-joomleague-eventreport .jl-activity--vertical .jl-activity__item::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 1.5rem;
+  inset-inline-start: calc(var(--jl-activity-clock-width) + var(--jl-activity-gap) / 2 - 5px);
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--jl-activity-bg);
+  border-radius: 50%;
+  background: var(--jl-activity-accent);
+}
+
+.com-joomleague-eventreport .jl-activity--vertical [data-jl-activity="change"]::before {
+  background: var(--jl-activity-success);
+}
+
+.com-joomleague-eventreport .jl-activity--compact .jl-activity__item {
+  padding-block: .75rem;
+  border-block-end: 1px solid var(--jl-activity-line);
+}
+
+@media (max-width: 575.98px) {
+  .com-joomleague-eventreport .jl-activity {
+    --jl-activity-clock-width: 5rem;
+    --jl-activity-gap: 1.5rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .com-joomleague-eventreport .jl-activity {
+    --jl-activity-line: CanvasText;
+    --jl-activity-accent: CanvasText;
+    --jl-activity-bg: Canvas;
+    --jl-activity-text: CanvasText;
+    --jl-activity-muted: CanvasText;
+  }
+}

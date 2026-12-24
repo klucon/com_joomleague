@@ -124,7 +124,7 @@ Czech, German, Polish and other translations are maintained separately in
 
 Joomla's own interface language pack and the JoomLeague translation package are
 separate installations. See the
-[language distribution contract](docs/LANGUAGE-DISTRIBUTION-CONTRACT.md).
+[language documentation](https://docs.joomleague.eu/joomleague/6.2/languages.html).
 
 ## Country Flags
 
@@ -145,7 +145,7 @@ component is not equivalent to installing the full integration package.
 | Programme modules | Programme, Latest Results, Next Programme Event, Programme Ticker, Calendar, Venue Programme |
 | Ranking modules | Standings, Event Ranking, Statistic Ranking |
 | Directory modules | Club, Competitions, Participant, Personnel |
-| Other modules | Birthdays, Navigation, Spotlight |
+| Other modules | Birthdays, Navigation, Spotlight, Participant Form |
 | Joomla plugins | Administrator Quick Icon, Console, Scheduler, Smart Search, Content |
 | Countries integration | Klucon Countries dependency and JoomLeague connector |
 
@@ -194,26 +194,9 @@ Sport rules live in versioned JSON profiles. Joomla provides the surrounding
 MVC, forms, permissions and extension lifecycle. Converted legacy values retain
 provenance, but legacy tables are not the runtime data model.
 
-Build the installable package from the repository root:
-
-```bash
-bash build/build-package.sh
-```
-
-Run the architecture and PHP unit checks:
-
-```bash
-php tests/Architecture/verify-foundation.php
-bash tests/Architecture/verify-release.sh
-
-for test in tests/Unit/verify-*.php; do
-    php "$test" || exit 1
-done
-```
-
-Integration and browser harnesses are in `tests/Integration` and `tests/Browser`.
-They require their documented local dependencies and isolated test environments.
-Do not point destructive acceptance fixtures at a live website.
+This repository contains the files of the released installation package.
+Ready-to-install packages are attached to each release and published at
+[downloads.joomleague.eu](https://downloads.joomleague.eu/).
 
 Passing a build is not release approval. Installation, upgrade, data-integrity,
 permission and browser checks must cover the exact candidate being published.

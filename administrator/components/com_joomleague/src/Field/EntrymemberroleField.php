@@ -29,7 +29,7 @@ final class EntrymemberroleField extends ListField
 		$memberTypes = $entry->profile['entry_model']['member_person_types'] ?? [];
 		$options = [HTMLHelper::_('select.option', '', Text::_('COM_JOOMLEAGUE_OPTION_SELECT_ROLE'))];
 
-		foreach ($entry->profile['positions'] ?? [] as $position) {
+		foreach ($entry->position_options as $position) {
 			$personType = (string) ($position['person_type'] ?? '');
 
 			if (!in_array($personType, $memberTypes, true)) {

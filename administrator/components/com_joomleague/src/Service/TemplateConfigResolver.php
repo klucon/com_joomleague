@@ -25,6 +25,7 @@ final class TemplateConfigResolver
 		$result = $definition['defaults'];
 
 		foreach ($layers as $layer) {
+			if (in_array($templateCode, ['ranking', 'race_results'], true) && array_key_exists('ordered_metric_codes', $layer)) $layer['ordered_metric_labels'] ??= '';
 			$this->registry->validateValues($templateCode, $layer);
 			$result = $this->merge($result, $layer);
 		}
@@ -51,6 +52,8 @@ final class TemplateConfigResolver
 		if (!is_array($profileDefaults)) {
 			throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
 		}
+		$definition = $this->registry->get($templateCode);
+		$profileDefaults = array_replace($definition['profile_defaults'][$profilePayload['code'] ?? ''] ?? [], $profileDefaults);
 
 		return $this->resolve(
 			$templateCode,

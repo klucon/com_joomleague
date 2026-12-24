@@ -76,7 +76,7 @@ final class ProfiletemplatesModel extends FormModel
 
 		$form->setValue('profile_version_id', null, $profileVersionId);
 
-		foreach (($profile->profile['template_defaults'] ?? []) as $templateCode => $unusedDefaults) {
+		foreach ($registry->defaultsForProfile($profile->profile) as $templateCode => $unusedDefaults) {
 			$definition = $registry->get((string) $templateCode);
 			$bundled = $resolver->resolveProfileTemplate((string) $templateCode, $profile->profile);
 			$currentOverrides = $overrides[$templateCode] ?? [];
@@ -112,6 +112,7 @@ final class ProfiletemplatesModel extends FormModel
 				'code' => $templateCode,
 				'name_key' => $definition['name_key'],
 				'description_key' => $definition['description_key'],
+				'available_metrics' => in_array($templateCode, ['ranking', 'race_results'], true) ? array_column($profile->profile['standings']['calculation']['metrics'] ?? [], 'code') : [],
 				'fields' => $fields,
 			];
 		}
@@ -132,7 +133,7 @@ final class ProfiletemplatesModel extends FormModel
 		$registry = new TemplateDefinitionRegistry();
 		$configs = [];
 
-		foreach (($profile->profile['template_defaults'] ?? []) as $templateCode => $unusedDefaults) {
+		foreach ($registry->defaultsForProfile($profile->profile) as $templateCode => $unusedDefaults) {
 			$definition = $registry->get((string) $templateCode);
 			$params = [];
 
@@ -161,13 +162,15 @@ final class ProfiletemplatesModel extends FormModel
 	private function buildValueFieldXml(string $name, array $metadata): string
 	{
 		$attributes = ' name="' . $name . '" label="' . $metadata['label_key'] . '" description="' . $metadata['description_key'] . '"';
+		if (isset($metadata['max_length'])) $attributes .= ' maxlength="' . (int) $metadata['max_length'] . '"';
+		elseif (isset($metadata['multiline'])) $attributes .= ' maxlength="4096"';
 
 		if ($metadata['type'] === 'boolean') {
 			return '<field' . $attributes . ' type="radio" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>';
 		}
 
 		if ($metadata['type'] === 'integer') {
-			return '<field' . $attributes . ' type="number" step="1" />';
+			return '<field' . $attributes . ' type="number" step="1"' . (isset($metadata['min']) ? ' min="' . (int) $metadata['min'] . '"' : '') . (isset($metadata['max']) ? ' max="' . (int) $metadata['max'] . '"' : '') . ' />';
 		}
 
 		if (isset($metadata['enum'])) {
@@ -181,7 +184,7 @@ final class ProfiletemplatesModel extends FormModel
 			return '<field' . $attributes . ' type="list">' . $options . '</field>';
 		}
 
-		return '<field' . $attributes . ' type="text" />';
+		return '<field' . $attributes . (isset($metadata['multiline']) ? ' type="textarea" rows="3" />' : ' type="text" />');
 	}
 
 	/** @param array<string,mixed> $metadata */
@@ -190,7 +193,7 @@ final class ProfiletemplatesModel extends FormModel
 		if (!is_string($value) && !is_int($value)) {
 			throw new \InvalidArgumentException(Text::sprintf('COM_JOOMLEAGUE_PROFILETEMPLATES_VALUE_INVALID', Text::_($labelKey)));
 		}
-		$value = is_string($value) ? trim($value) : $value;
+		$value = is_string($value) && !($metadata['preserve_whitespace'] ?? false) ? trim($value) : $value;
 
 		return match ($metadata['type']) {
 			'boolean' => in_array((string) $value, ['0', '1'], true)

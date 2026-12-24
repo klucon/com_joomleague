@@ -18,6 +18,10 @@ use Joomleague\Component\Joomleague\Administrator\Service\MatchProjectResolver;
 
 final class MatchesController extends AdminController
 {
+	use ListScopeRedirect;
+
+	protected const LIST_SCOPE = ['round_id'];
+
 	protected $text_prefix = 'COM_JOOMLEAGUE_MATCHES';
 	public function getModel($name = 'Match', $prefix = 'Administrator', $config = ['ignore_request' => true]) { return parent::getModel($name, $prefix, $config); }
 	public function delete(): void { $roundId = $this->input->getInt('round_id'); parent::delete(); if ($roundId > 0) $this->setRedirect('index.php?option=com_joomleague&view=matches&round_id=' . $roundId); }

@@ -27,7 +27,12 @@ final class ParticipantstatsModel extends BaseDatabaseModel
 		if ($projectId < 1 || $entryId < 1) return ['error' => 'COM_JOOMLEAGUE_PARTICIPANTSTATS_NOT_CONFIGURED'];
 		Factory::getApplication()->bootComponent('com_joomleague');
 		try {
-			return (new ParticipantStatisticReader(Factory::getContainer()->get(DatabaseInterface::class)))->forEntry($projectId, $entryId, Factory::getApplication()->getIdentity()->getAuthorisedViewLevels());
+			$db = Factory::getContainer()->get(DatabaseInterface::class);
+			$levels = Factory::getApplication()->getIdentity()->getAuthorisedViewLevels();
+			$data = (new ParticipantStatisticReader($db))->forEntry($projectId, $entryId, $levels);
+			if (isset($data['error'])) return $data;
+			return $data + ['presentation' => (new \Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider($db))->resolve($projectId, 'participantstats'),
+				'results' => (new \Joomleague\Component\Joomleague\Site\Service\ResultStatistics($db))->forEntry($projectId, $entryId, $levels)];
 		} catch (\Throwable) {
 			return ['error' => 'COM_JOOMLEAGUE_PARTICIPANTSTATS_UNAVAILABLE'];
 		}

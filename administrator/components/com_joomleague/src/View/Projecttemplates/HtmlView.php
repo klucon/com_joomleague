@@ -18,6 +18,7 @@ final class HtmlView extends BaseHtmlView
 	public $form;
 	public $project;
 	public array $templateGroups = [];
+	public array $legacyArchive = [];
 
 	public function display($tpl = null): void
 	{
@@ -33,6 +34,7 @@ final class HtmlView extends BaseHtmlView
 			$this->project = $this->getModel()->getProject($projectId);
 			$this->form = $this->getModel()->getForm($projectId);
 			$this->templateGroups = $this->getModel()->getTemplateGroups();
+			$this->legacyArchive = $this->getModel()->getLegacyArchive($projectId);
 		} catch (\Throwable $exception) {
 			throw new GenericDataException(Text::_($exception->getMessage()), 500);
 		}

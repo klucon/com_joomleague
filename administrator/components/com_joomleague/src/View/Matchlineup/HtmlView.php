@@ -26,6 +26,7 @@ final class HtmlView extends BaseHtmlView
 	public array $substitutions = [];
 	public array $substitutionPhases = [];
 	public bool $substitutionsSupported = false;
+	public bool $substitutionsEditor = true;
 
 	public function display($tpl = null): void
 	{
@@ -57,6 +58,8 @@ final class HtmlView extends BaseHtmlView
 				$this->availableMembers = $this->getModel()->getAvailableMembers($matchId, $participantId);
 				$this->assignedMembers = $this->getModel()->getAssignedMembers($matchId, $participantId);
 				$this->substitutions = $this->getModel()->getSubstitutions($matchId, $participantId);
+				$switches = new \Joomleague\Component\Joomleague\Administrator\Service\ProjectEditorSwitches(Factory::getContainer()->get(DatabaseInterface::class));
+				$this->substitutionsEditor = $switches->enabled((new \Joomleague\Component\Joomleague\Administrator\Service\MatchProjectResolver(Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class)))->resolveProjectId($matchId), $switches::SUBSTITUTIONS);
 				$this->substitutionsSupported = ($this->profile['lineup']['substitutions']['supported'] ?? false) === true || (int) ($this->profile['lineup']['default_substitutes_allowed'] ?? 0) > 0;
 				foreach ($this->profile['match']['score']['segment_types'] ?? [] as $segment) $this->substitutionPhases[(string) $segment['code']] = (string) $segment['name_key'];
 			}

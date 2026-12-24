@@ -13,7 +13,7 @@ use Joomla\Registry\Registry;
 
 final class TelemetryService
 {
-	public const ENDPOINT = 'https://stats.klucon.cz/collect';
+	public const ENDPOINT = 'https://stats.joomleague.eu/collect';
 
 	private const HEARTBEAT_SECONDS = 30 * 86400;
 

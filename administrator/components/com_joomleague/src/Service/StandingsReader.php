@@ -18,18 +18,19 @@ final class StandingsReader
 	public function __construct(private readonly DatabaseInterface $database) {}
 
 	/** @return array<string,mixed> */
-	public function describe(int $projectId, ?int $stageId): array
+	public function describe(int $projectId, ?int $stageId, ?int $groupId = null): array
 	{
-		return $this->context($projectId, $stageId, null);
+		return $this->context($projectId, $stageId, null, $groupId);
 	}
 
 	/** @return array{snapshot:?object,rows:list<object>} */
-	public function current(int $projectId, ?int $stageId, string $scope): array
+	public function current(int $projectId, ?int $stageId, string $scope, ?int $groupId = null): array
 	{
-		$context = $this->context($projectId, $stageId, $scope); $stageKey = $context['stage_id'] ?? 0;
+		$context = $this->context($projectId, $stageId, $scope, $groupId); $stageKey = $context['stage_id'] ?? 0;$groupKey=$groupId??0;
 		$query = $this->database->getQuery(true)->select('snapshot.*')->from($this->database->quoteName('#__joomleague_standing_current', 'current'))
-			->innerJoin($this->database->quoteName('#__joomleague_standing_snapshot', 'snapshot') . ' ON snapshot.id = current.snapshot_id')
+			->innerJoin($this->database->quoteName('#__joomleague_standing_snapshot', 'snapshot') . ' ON snapshot.id = current.snapshot_id AND snapshot.project_id = current.project_id AND snapshot.stage_key = current.stage_key AND snapshot.group_key = current.group_key AND snapshot.scope_code = current.scope_code')
 			->where('current.project_id = :project')->where('current.stage_key = :stage')->where('current.scope_code = :scope')
+			->where('current.group_key = :group')->bind(':group',$groupKey,ParameterType::INTEGER)
 			->bind(':project', $projectId, ParameterType::INTEGER)->bind(':stage', $stageKey, ParameterType::INTEGER)->bind(':scope', $scope);
 		$snapshot = $this->database->setQuery($query)->loadObject();
 		if (!$snapshot) return ['snapshot' => null, 'rows' => []];
@@ -48,11 +49,16 @@ final class StandingsReader
 	 *
 	 * @return array<string,mixed>
 	 */
-	public function context(int $projectId, ?int $stageId, ?string $scope): array
+	public function context(int $projectId, ?int $stageId, ?string $scope, ?int $groupId = null): array
 	{
+		if($groupId!==null&&($groupId<1||$stageId===null))throw new \InvalidArgumentException('COM_JOOMLEAGUE_GROUPS_SCOPE_INVALID');
 		if ($projectId < 1 || ($stageId !== null && $stageId < 1) || ($scope !== null && preg_match('/^[a-z][a-z0-9_]*$/', $scope) !== 1)) throw new \InvalidArgumentException('Standings context is invalid.');
-		$query = $this->database->getQuery(true)->select(['project.id', 'project.name', 'project.profile_version_id', 'version.profile_id', 'version.payload_json', 'version.payload_checksum'])
+		$query = $this->database->getQuery(true)->select(['project.id', 'project.name', 'project.profile_version_id', 'project.timezone', 'project.current_round_mode', 'project.manual_round_id', 'project.auto_advance_seconds', 'version.profile_id', 'version.payload_json', 'version.payload_checksum'])
 			->from($this->database->quoteName('#__joomleague_project', 'project'))->innerJoin($this->database->quoteName('#__joomleague_sport_profile_version', 'version') . ' ON version.id = project.profile_version_id')
+			->select(['competition.name AS competition_name', 'season.name AS season_name', 'project_rules.project_id AS rules_project_id'])
+			->leftJoin($this->database->quoteName('#__joomleague_competition', 'competition') . ' ON competition.id = project.competition_id')
+			->leftJoin($this->database->quoteName('#__joomleague_season', 'season') . ' ON season.id = project.season_id')
+			->leftJoin($this->database->quoteName('#__joomleague_project_rule_config', 'project_rules') . ' ON project_rules.project_id = project.id')
 			->where('project.id = :project')->bind(':project', $projectId, ParameterType::INTEGER);
 		$project = $this->database->setQuery($query)->loadObject(); if (!$project) throw new \RuntimeException('Standings project does not exist.');
 		$stage = null;
@@ -66,6 +72,9 @@ final class StandingsReader
 		if (($profile['code'] ?? '') === 'carom' && isset($profile['standings']['tie_breaks'])) {
 			$profile = (new \Joomleague\Component\Joomleague\Administrator\Service\ProjectRuleConfigRepository($this->database))->resolve((int) $projectId, $profile);
 			$profile['standings']['calculation'] = (new CaromStandingsContract())->resolve($profile);
+		} elseif (isset($profile['project_rule_schema']['fields']['/standings/points_regular'])
+			|| ($project->rules_project_id !== null && \Joomleague\Component\Joomleague\Administrator\Service\ProjectRuleValidator::supportsStandingsOrder($profile))) {
+			$profile = (new \Joomleague\Component\Joomleague\Administrator\Service\ProjectRuleConfigRepository($this->database))->resolve((int) $projectId, $profile);
 		}
 		$standings = $profile['standings'] ?? null;
 		if (!is_array($standings)) throw new \UnexpectedValueException('Project profile has no standings contract.');
@@ -79,13 +88,20 @@ final class StandingsReader
 			$legacyScope = ($standings['calculation']['mode'] ?? null) === 'classification' ? 'overall' : 'total';
 			$standings['calculation']['scopes'] = [['code' => $legacyScope, 'filter' => ['type' => 'always']]];
 		}
+		if (isset($profile['project_rule_schema']['fields']['/standings/points_regular'])) {
+			$profile['standings']['calculation'] = $standings['calculation'];
+			$standings['calculation'] = (new ProjectStandingsAwardContract())->resolve($profile);
+			$profile['standings']['calculation'] = $standings['calculation'];
+		}
 		$availableScopes = [];
 		foreach ($standings['calculation']['scopes'] ?? [] as $definition) if (is_array($definition) && is_string($definition['code'] ?? null)) $availableScopes[] = $definition['code'];
 		if ($availableScopes === []) throw new \UnexpectedValueException('Project profile has no executable standings scope.');
 		$defaultScope = $availableScopes[0];
 		if ($scope !== null && !in_array($scope, $availableScopes, true)) throw new \InvalidArgumentException('Standings scope is not defined by the project profile.');
-		unset($project->payload_json);
-		return ['project' => $project, 'stage' => $stage, 'profile' => $profile, 'contract' => $standings['calculation'], 'standings_type' => (string) $standings['type'], 'stage_id' => $canonicalStageId, 'default_scope' => $defaultScope, 'available_scopes' => $availableScopes];
+		unset($project->payload_json, $project->rules_project_id);
+		$group=null;$groupMembers=[];
+		if($groupId!==null){$groups=new \Joomleague\Component\Joomleague\Administrator\Service\ProjectGroupRepository($this->database);$group=$groups->get((int)$projectId,(int)$stageId,$groupId);$groupMembers=$groups->effectiveMemberIds((int)$projectId,(int)$stageId,$groupId);}
+		return ['project' => $project, 'stage' => $stage, 'profile' => $profile, 'contract' => $standings['calculation'], 'standings_type' => (string) $standings['type'], 'stage_id' => $canonicalStageId, 'group'=>$group,'group_member_ids'=>$groupMembers,'default_scope' => $defaultScope, 'available_scopes' => $availableScopes];
 	}
 
 	/**
@@ -101,7 +117,7 @@ final class StandingsReader
 	 * @param list<string> $includedStatuses
 	 * @return array<int,list<'win'|'draw'|'loss'>>
 	 */
-	public function recentForm(int $projectId, ?int $stageId, array $entryIds, int $count, string $outcomeSource, array $includedStatuses): array
+	public function recentForm(int $projectId, ?int $stageId, array $entryIds, int $count, string $outcomeSource, array $includedStatuses, ?array $groupContext = null): array
 	{
 		if ($entryIds === [] || $count < 1 || $includedStatuses === []) {
 			return [];
@@ -124,6 +140,7 @@ final class StandingsReader
 			->leftJoin($this->database->quoteName('#__joomleague_match_score_value', 'value') . ' ON value.segment_id = segment.id AND value.participant_id = participant.id')
 			->where('match.project_id = :project')
 			->where('match.published = 1')
+			->where('match.included_in_standings = 1')
 			->where('round.published = 1')
 			->where('stage.published = 1')
 			->whereIn($this->database->quoteName('result.status_code'), $includedStatuses, ParameterType::STRING)
@@ -152,15 +169,17 @@ final class StandingsReader
 
 		$wanted = array_fill_keys($entryIds, true);
 		$form = [];
+		$groupMatcher=($groupContext['group']??null)===null?null:GroupMatchPolicy::matcher($groupContext['group']->match_policy,$groupContext['group_member_ids']);
 
 		foreach ($matches as $match) {
 			$participants = $match['participants'];
+			if ($groupMatcher!==null && !$groupMatcher(array_column($participants,'entry_id'))) continue;
 			if (\count($participants) !== 2) {
 				continue;
 			}
 
 			[$left, $right] = $participants;
-			$outcomes = $this->matchOutcomes($left, $right, $outcomeSource);
+			$outcomes = self::matchOutcomes($left, $right, $outcomeSource);
 
 			if ($outcomes === null) {
 				continue;
@@ -178,8 +197,8 @@ final class StandingsReader
 		return $form;
 	}
 
-	/** @return ?array{int,'win'|'draw'|'loss'} keyed by entry id, or null if undetermined */
-	private function matchOutcomes(array $left, array $right, string $outcomeSource): ?array
+	/** @return array<int,'win'|'draw'|'loss'>|null keyed by entry id */
+	public static function matchOutcomes(array $left, array $right, string $outcomeSource): ?array
 	{
 		if ($outcomeSource === 'participant_status') {
 			try {

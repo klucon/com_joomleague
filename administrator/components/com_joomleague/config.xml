@@ -61,6 +61,25 @@
 		<field name="placeholder_team_picture" type="Joomleaguemedia" label="COM_JOOMLEAGUE_CONFIG_PLACEHOLDER_TEAM_PICTURE_LABEL" description="COM_JOOMLEAGUE_CONFIG_PLACEHOLDER_TEAM_PICTURE_DESC" directory="com_joomleague/placeholders" preview="tooltip" />
 	</fieldset>
 
+	<fieldset name="person_disclosure" label="COM_JOOMLEAGUE_CONFIG_PERSON_DISCLOSURE">
+		<field name="public_roster_status_mode" type="list" label="COM_JOOMLEAGUE_MEMBER_STATUSES" description="COM_JOOMLEAGUE_MEMBER_STATUS_PRIVACY_DESC" default="hidden" filter="string" validate="options">
+			<option value="hidden">JHIDE</option><option value="indicator">COM_JOOMLEAGUE_STATUS_INDICATOR</option><option value="period">COM_JOOMLEAGUE_STATUS_PERIOD</option><option value="details">COM_JOOMLEAGUE_STATUS_DETAILS</option>
+		</field>
+		<field name="public_person_birth_mode" type="list" label="COM_JOOMLEAGUE_PERSON_BIRTH_DATE" description="COM_JOOMLEAGUE_CONFIG_PERSON_DISCLOSURE_DESC" default="full" filter="string" validate="options">
+			<option value="hidden">JHIDE</option>
+			<option value="full_age">COM_JOOMLEAGUE_PERSON_BIRTH_DATE_AGE</option>
+			<option value="age">COM_JOOMLEAGUE_PERSON_AGE</option>
+			<option value="year">COM_JOOMLEAGUE_PERSON_BIRTH_YEAR</option>
+			<option value="full">COM_JOOMLEAGUE_PERSON_BIRTH_DATE</option>
+		</field>
+		<field name="public_person_height" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_PERSON_HEIGHT" default="1" filter="integer">
+			<option value="0">JHIDE</option><option value="1">JSHOW</option>
+		</field>
+		<field name="public_person_weight" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_PERSON_WEIGHT" default="1" filter="integer">
+			<option value="0">JHIDE</option><option value="1">JSHOW</option>
+		</field>
+	</fieldset>
+
 	<fieldset name="safety" label="COM_JOOMLEAGUE_CONFIG_FIELDSET_SAFETY_LABEL" description="COM_JOOMLEAGUE_CONFIG_FIELDSET_SAFETY_DESC">
 		<field name="allow_full_data_reset" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_CONFIG_ALLOW_FULL_DATA_RESET_LABEL" description="COM_JOOMLEAGUE_CONFIG_ALLOW_FULL_DATA_RESET_DESC" default="0" filter="integer">
 			<option value="0">JNO</option><option value="1">JYES</option>

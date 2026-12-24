@@ -30,6 +30,7 @@ $formatValue = static function (mixed $value): string {
 		<fieldset class="options-form">
 			<legend class="visually-hidden"><?php echo Text::_($group['name_key']); ?></legend>
 			<p class="text-body-secondary"><?php echo Text::_($group['description_key']); ?></p>
+			<?php if (!empty($group['available_metrics'])) : ?><p class="small"><strong><?php echo Text::_('COM_JOOMLEAGUE_RANKING_AVAILABLE_METRICS'); ?>:</strong> <code><?php echo htmlspecialchars(implode(', ', $group['available_metrics']), ENT_QUOTES, 'UTF-8'); ?></code></p><?php endif; ?>
 			<div class="table-responsive">
 				<table class="table table-striped align-middle">
 					<thead>

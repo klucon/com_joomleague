@@ -222,7 +222,9 @@ final class ProjectEntryRepository
 			throw new \RuntimeException(sprintf('Project entry %d does not exist.', $entryId));
 		}
 
-		return $this->loadProjectProfile((int) $projectId);
+		$profile = $this->loadProjectProfile((int) $projectId);
+		$profile['positions'] = (new ProjectPositionPolicy($this->database))->positions((int) $projectId, $profile);
+		return $profile;
 	}
 
 	/** @param array<string, mixed> $profile */

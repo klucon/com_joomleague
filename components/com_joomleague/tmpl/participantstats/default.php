@@ -17,6 +17,7 @@ $format = static function (mixed $value): string {
 	<?php if (isset($data['error'])) : ?><div class="alert alert-warning"><?php echo Text::_($data['error']); ?></div>
 	<?php else : $entry = $data['entry']; ?>
 		<header class="border-bottom pb-3 mb-4"><h1 class="mb-1"><?php echo Text::sprintf('COM_JOOMLEAGUE_PARTICIPANTSTATS_HEADING', htmlspecialchars((string) $entry->display_name, ENT_QUOTES, 'UTF-8')); ?></h1><div class="text-body-secondary"><?php echo htmlspecialchars((string) $entry->project_name, ENT_QUOTES, 'UTF-8'); ?></div></header>
+		<?php echo \Joomla\CMS\Layout\LayoutHelper::render('joomleague.result-statistics', ['results' => $data['results'], 'config' => $data['presentation'], 'project_id' => (int) $entry->project_id, 'mode' => 'entry']); ?>
 		<?php if (($data['carom_summary'] ?? null) !== null) : $summary = $data['carom_summary']; ?>
 		<div class="table-responsive"><table class="table align-middle">
 		<caption><?php echo Text::_('COM_JOOMLEAGUE_CAROM_SEASON_SUMMARY'); ?></caption>

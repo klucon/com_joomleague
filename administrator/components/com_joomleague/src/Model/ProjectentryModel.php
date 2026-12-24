@@ -80,6 +80,12 @@ final class ProjectentryModel extends AdminModel implements CurrentUserInterface
 			return false;
 		}
 		$data['project_id'] = $projectId;
+		if (array_key_exists('is_favorite', $data)) {
+			if (!in_array($data['is_favorite'], [-1, 0, 1, '-1', '0', '1'], true)) {
+				$this->setError(Text::_('COM_JOOMLEAGUE_ENTRY_FAVORITE_INVALID')); return false;
+			}
+			$data['is_favorite'] = (int) $data['is_favorite'];
+		}
 
 		$allowedKinds = $project->profile['entry_model']['allowed_kinds'] ?? [];
 

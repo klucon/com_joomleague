@@ -18,7 +18,7 @@ final class ResultMatrixReader
 	 * @param list<int> $viewLevels
 	 * @return array<string,mixed>
 	 */
-	public function forProject(int $projectId, ?int $stageId, array $viewLevels): array
+	public function forProject(int $projectId, ?int $stageId, array $viewLevels, bool $includeProgramme = false): array
 	{
 		if ($projectId < 1 || ($stageId !== null && $stageId < 1)) {
 			throw new \InvalidArgumentException('Result matrix context is invalid.');
@@ -67,12 +67,15 @@ final class ResultMatrixReader
 
 		$entryQuery = $db->getQuery(true)
 			->select([
-				'entry.id', 'entry.entry_kind', 'entry.team_id', 'entry.person_id',
+				'entry.id', 'entry.entry_kind', 'entry.team_id', 'entry.person_id', 'club.id AS club_id',
+				'entry.picture AS project_entry_picture', 'team.picture AS team_picture',
+				'club.logo_small AS club_logo_small', 'club.logo_middle AS club_logo_middle', 'club.logo_big AS club_logo_big',
 				"COALESCE(NULLIF(entry.display_name, ''), team.name, NULLIF(TRIM(CONCAT(person.first_name, ' ', person.last_name)), ''), CONCAT('ID ', entry.id)) AS display_name",
 				"COALESCE(NULLIF(team.middle_name, ''), NULLIF(team.short_name, ''), NULLIF(entry.display_name, ''), team.name, NULLIF(TRIM(CONCAT(person.first_name, ' ', person.last_name)), ''), CONCAT('ID ', entry.id)) AS short_name",
 			])
 			->from($db->quoteName('#__joomleague_project_entry', 'entry'))
 			->leftJoin($db->quoteName('#__joomleague_team', 'team') . ' ON team.id = entry.team_id AND team.published = 1 AND team.access IN (' . $access . ')')
+			->leftJoin($db->quoteName('#__joomleague_club', 'club') . ' ON club.id = team.club_id AND club.published = 1 AND club.access IN (' . $access . ')')
 			->leftJoin($db->quoteName('#__joomleague_person', 'person') . ' ON person.id = entry.person_id AND person.published = 1 AND person.access IN (' . $access . ')')
 			->where('entry.project_id = :project')
 			->where('entry.published = 1')
@@ -86,15 +89,16 @@ final class ResultMatrixReader
 		}
 
 		$matchQuery = $db->getQuery(true)
-			->select(['match.id', 'match.stage_id', 'match.round_id', 'match.scheduled_start', 'round.name AS round_name'])
+			->select(['match.id', 'match.stage_id', 'match.round_id', 'match.scheduled_start', 'match.status_code', 'round.name AS round_name', 'result.id AS official_result_id'])
 			->from($db->quoteName('#__joomleague_project_match', 'match'))
 			->innerJoin($db->quoteName('#__joomleague_project_stage', 'stage') . ' ON stage.id = match.stage_id AND stage.published = 1')
 			->innerJoin($db->quoteName('#__joomleague_project_round', 'round') . ' ON round.id = match.round_id AND round.published = 1')
-			->innerJoin($db->quoteName('#__joomleague_match_result', 'result') . " ON result.match_id = match.id AND result.status_code = 'final' AND match.status_code <> 'cancelled'")
+			->leftJoin($db->quoteName('#__joomleague_match_result', 'result') . " ON result.match_id = match.id AND result.status_code = 'final' AND match.status_code <> 'cancelled'")
 			->where('match.project_id = :project')
 			->where('match.published = 1')
 			->bind(':project', $projectId, ParameterType::INTEGER)
 			->order('stage.sequence_number ASC, round.sequence_number ASC, match.scheduled_start ASC, match.id ASC');
+		if (!$includeProgramme) $matchQuery->where('result.id IS NOT NULL');
 		if ($stageId !== null) {
 			$matchQuery->where('match.stage_id = :stage')->bind(':stage', $stageId, ParameterType::INTEGER);
 		}
@@ -114,20 +118,19 @@ final class ResultMatrixReader
 				->order('participant.match_id ASC, participant.slot_number ASC, participant.id ASC')
 		)->loadObjectList();
 		$byMatch = [];
-		$participantById = [];
 		foreach ($participants as $participant) {
 			if (isset($entries[(int) $participant->project_entry_id])) {
 				$byMatch[(int) $participant->match_id][] = $participant;
-				$participantById[(int) $participant->id] = $participant;
 			}
 		}
 
-		$values = $db->setQuery(
+		$officialMatchIds = array_map('intval', array_keys(array_filter($matches, static fn (object $match): bool => $match->official_result_id !== null)));
+		$values = $officialMatchIds === [] ? [] : $db->setQuery(
 			$db->getQuery(true)
 				->select(['value.match_id', 'value.participant_id', 'value.numeric_value', 'value.text_value', 'value.status_code', 'value.result_rank'])
 				->from($db->quoteName('#__joomleague_match_score_value', 'value'))
 				->innerJoin($db->quoteName('#__joomleague_match_score_segment', 'segment') . ' ON segment.id = value.segment_id AND segment.parent_id IS NULL')
-				->whereIn('value.match_id', $matchIds, ParameterType::INTEGER)
+				->whereIn('value.match_id', $officialMatchIds, ParameterType::INTEGER)
 		)->loadObjectList();
 		$valueByParticipant = [];
 		foreach ($values as $value) {
@@ -147,6 +150,8 @@ final class ResultMatrixReader
 				'match_id' => (int) $matchId,
 				'round_name' => (string) $match->round_name,
 				'scheduled_start' => $match->scheduled_start,
+				'status' => (string) $match->status_code,
+				'official' => $match->official_result_id !== null,
 				'values' => [$this->value($valueByParticipant[(int) $pair[0]->id] ?? null), $this->value($valueByParticipant[(int) $pair[1]->id] ?? null)],
 			];
 		}
@@ -158,7 +163,7 @@ final class ResultMatrixReader
 	private function value(?object $value): ?array
 	{
 		if ($value === null) return null;
-		if ($value->numeric_value !== null) return ['type' => 'numeric', 'value' => rtrim(rtrim((string) $value->numeric_value, '0'), '.')];
+		if ($value->numeric_value !== null) return ['type' => 'numeric', 'value' => DecimalDisplayFormatter::format($value->numeric_value)];
 		if ($value->text_value !== null && $value->text_value !== '') return ['type' => 'text', 'value' => (string) $value->text_value];
 		if ($value->status_code !== null && $value->status_code !== '') return ['type' => 'status', 'value' => (string) $value->status_code];
 		if ($value->result_rank !== null) return ['type' => 'rank', 'value' => '#' . (int) $value->result_rank];

@@ -18,7 +18,7 @@ final class ParticipantSummaryReader
 	/** @param list<int> $viewLevels
 	 *  @return array<string,mixed>
 	 */
-	public function read(int $projectId, int $entryId, array $viewLevels, string $today): array
+	public function read(int $projectId, int $entryId, array $viewLevels, string $today, bool $includeBirthData = false): array
 	{
 		if ($projectId < 1 || $entryId < 1) {
 			return ['error' => 'participant_required'];
@@ -29,9 +29,14 @@ final class ParticipantSummaryReader
 		$query = $db->getQuery(true)->select([
 			'entry.id', 'entry.entry_kind', 'entry.entry_code', 'entry.seed_number', 'entry.bib_number', 'entry.notes', 'entry.person_id',
 			$db->quoteName('project.id', 'project_id'), $db->quoteName('project.name', 'project_name'),
+			'project.sport_type_id', 'competition.name AS competition_name', 'season.name AS season_name', 'team.short_name AS team_short_name',
 			$db->quoteName('sport_type.name', 'sport_type_name'),
 			$db->quoteName('team.logo', 'team_logo'), $db->quoteName('team.picture', 'team_picture'),
 			$db->quoteName('club.logo', 'club_logo'),
+			$db->quoteName('entry.picture', 'project_entry_picture'),
+			$db->quoteName('club.logo_small', 'club_logo_small'),
+			$db->quoteName('club.logo_middle', 'club_logo_middle'),
+			$db->quoteName('club.logo_big', 'club_logo_big'),
 			$db->quoteName('team.description', 'team_description'), $db->quoteName('team.website', 'team_website'),
 			$db->quoteName('person.picture', 'person_picture'), $db->quoteName('person.description', 'person_description'),
 			$db->quoteName('person.country_code', 'person_country_code'), $db->quoteName('club.id', 'club_id'), $db->quoteName('club.name', 'club_name'),
@@ -56,15 +61,20 @@ final class ParticipantSummaryReader
 		}
 
 		$memberQuery = $db->getQuery(true)->select([
-			'member.id', 'member.member_person_type', 'member.shirt_number', 'member.is_captain',
-			$db->quoteName('person.id', 'person_id'), 'person.first_name', 'person.last_name', 'person.nickname', 'person.picture',
+			'member.id', 'member.member_person_type', 'member.shirt_number', 'member.is_captain', 'member.role_code',
+			'person.country_code', 'position.id AS roster_position_id', 'position.name AS role_name', 'position.name_key AS role_name_key', 'position.ordering AS role_ordering', 'parent.name AS parent_role_name', 'parent.name_key AS parent_role_name_key',
+			$db->quoteName('person.id', 'person_id'), 'person.first_name', 'person.last_name', 'person.nickname', 'person.picture', 'member.picture AS season_picture',
 		])->from($db->quoteName('#__joomleague_project_entry_member', 'member'))
 			->innerJoin($db->quoteName('#__joomleague_person', 'person') . ' ON person.id = member.person_id AND person.published = 1 AND person.access IN (' . $access . ')')
+			->leftJoin($db->quoteName('#__joomleague_sport_position', 'position') . ' ON position.sport_type_id = :memberSport AND position.code = member.role_code AND position.person_type = member.member_person_type AND position.published = 1')
+			->leftJoin($db->quoteName('#__joomleague_sport_position', 'parent') . ' ON parent.id = position.parent_id AND parent.sport_type_id = position.sport_type_id AND parent.published = 1')
 			->where('member.entry_id = :entryId')->where('member.published = 1')
 			->where('(member.valid_from IS NULL OR member.valid_from <= :todayFrom)')
 			->where('(member.valid_until IS NULL OR member.valid_until >= :todayUntil)')
 			->bind(':entryId', $entryId, ParameterType::INTEGER)->bind(':todayFrom', $today)->bind(':todayUntil', $today)
+			->bind(':memberSport', $participant->sport_type_id, ParameterType::INTEGER)
 			->order('member.ordering ASC, person.last_name ASC, person.first_name ASC, member.id ASC');
+		if ($includeBirthData) $memberQuery->select(['person.birth_date', 'person.death_date']);
 
 		$statPersonId = (int) ($participant->person_id ?? 0);
 		$statisticCount = $db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__joomleague_match_statistic_value', 'value'))

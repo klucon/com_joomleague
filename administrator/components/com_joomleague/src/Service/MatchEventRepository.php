@@ -49,7 +49,7 @@ final class MatchEventRepository
 			'match' => $match,
 			'project' => $project,
 			'profile' => $profile,
-			'events' => $this->eventDefinitions($profile),
+			'events' => LocalMatchEventDefinitions::merge($this->eventDefinitions($profile), $this->localEventDefinitions((int) $match->sport_type_id), (int) $match->sport_type_id),
 			'participants' => $this->participants($matchId),
 			'lineup' => $this->lineup($matchId),
 			'officials' => $this->officials($matchId),
@@ -143,7 +143,7 @@ final class MatchEventRepository
 			'match_id' => $matchId,
 			'project_id' => (int) $context['project']->id,
 			'match_participant_id' => $participantId,
-			'source_event_type_id' => $this->catalogEventId((int) $context['project']->sport_type_id, $eventCode),
+			'source_event_type_id' => $eventCode === \Joomleague\Component\Joomleague\Domain\Service\MatchCommentary::CODE ? null : $this->catalogEventId((int) $context['project']->sport_type_id, $eventCode),
 			'event_code' => $eventCode,
 			'event_name_key' => (string) $definition['name_key'],
 			'event_person_type' => is_string($definition['person_type'] ?? null) ? $definition['person_type'] : null,
@@ -191,6 +191,18 @@ final class MatchEventRepository
 		}
 	}
 
+	/** @return list<array<string,mixed>> */
+	private function localEventDefinitions(int $sportTypeId): array
+	{
+		$query = $this->database->getQuery(true)->select('*')
+			->from($this->database->quoteName('#__joomleague_event_type'))
+			->where('sport_type_id = :owner')->where('source = :source')->where('published = 1')
+			->bind(':owner', $sportTypeId, ParameterType::INTEGER);
+		$source = 'local';
+		$query->bind(':source', $source)->order('ordering ASC, id ASC');
+		return $this->database->setQuery($query)->loadAssocList();
+	}
+
 	/** @param array<string,mixed> $profile @return array<string,array<string,mixed>> */
 	private function eventDefinitions(array $profile): array
 	{
@@ -203,6 +215,9 @@ final class MatchEventRepository
 
 			$result[$event['code']] = $event;
 		}
+		$commentary = \Joomleague\Component\Joomleague\Domain\Service\MatchCommentary::definition();
+		if (isset($result[$commentary['code']])) throw new \UnexpectedValueException('Reserved commentary event code is already defined by the profile.');
+		$result[$commentary['code']] = $commentary;
 
 		return $result;
 	}

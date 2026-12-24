@@ -65,7 +65,7 @@ final class MatchlineupModel extends BaseDatabaseModel
 		$database = $this->getDatabase(); $database->transactionStart();
 		try {
 			$this->repository()->addSubstitution(
-				$matchId, $participantId, (int) ($data['outgoing_id'] ?? 0), (int) ($data['incoming_id'] ?? 0),
+				$matchId, $participantId, (int) ($data['outgoing_id'] ?? 0), ($data['incoming_id'] ?? null) === 'departure' ? null : (int) ($data['incoming_id'] ?? 0),
 				isset($data['phase_code']) ? (string) $data['phase_code'] : null,
 				isset($data['phase_sequence']) && $data['phase_sequence'] !== '' ? (int) $data['phase_sequence'] : null,
 				isset($data['clock_value']) ? (string) $data['clock_value'] : null,

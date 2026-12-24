@@ -17,12 +17,15 @@ use Joomla\Database\ParameterType;
 use Joomleague\Component\Joomleague\Domain\Service\UuidFactory;
 use JsonException;
 use Joomleague\Component\Joomleague\Administrator\Service\SportVariantService;
+use Joomleague\Component\Joomleague\Administrator\Service\ProjectPositionPolicy;
+use Joomleague\Component\Joomleague\Domain\Service\StandingsFreshnessState;
 
 final class ProjectModel extends AdminModel implements CurrentUserInterface
 {
 	use CurrentUserTrait;
 
 	protected $text_prefix = 'COM_JOOMLEAGUE_PROJECT';
+	private int $positionFormProjectId = 0;
 
 	public function getTable($name = 'Project', $prefix = 'Administrator', $options = []): Table
 	{
@@ -31,6 +34,7 @@ final class ProjectModel extends AdminModel implements CurrentUserInterface
 
 	public function getForm($data = [], $loadData = true): Form|false
 	{
+		$this->positionFormProjectId = (int) (((array) $data)['id'] ?? 0);
 		return $this->loadForm('com_joomleague.project', 'project', ['control' => 'jform', 'load_data' => $loadData]);
 	}
 
@@ -67,6 +71,31 @@ final class ProjectModel extends AdminModel implements CurrentUserInterface
 		}
 		$form->setField($field, null, true, 'details');
 		if ((int) ($values['id'] ?? 0) > 0) $form->setValue('sport_variant_version_id', null, $selected);
+		$positionProjectId = (int) ($values['id'] ?? ($this->positionFormProjectId ?: $this->getState('project.id', 0)));
+		$roundField = new \SimpleXMLElement('<field name="manual_round_id" type="list" label="COM_JOOMLEAGUE_FIELD_MANUAL_ROUND_LABEL" description="COM_JOOMLEAGUE_FIELD_MANUAL_ROUND_DESC" filter="uint" validate="options" showon="current_round_mode:manual"><option value="0">JNONE</option></field>');
+		if ($positionProjectId > 0) {
+			foreach ((new \Joomleague\Component\Joomleague\Domain\Service\ProjectRoundClock($this->getDatabase()))->rounds($positionProjectId) as $round) {
+				$option = $roundField->addChild('option', htmlspecialchars($round->stage_name . ' / ' . $round->name, ENT_XML1, 'UTF-8'));
+				$option->addAttribute('value', (string) $round->id);
+			}
+		}
+		$form->setField($roundField, null, true, 'schedule');
+		if ($positionProjectId > 0) {
+			$project = $this->getItem($positionProjectId);
+			$policy = new ProjectPositionPolicy($this->getDatabase());
+			$selection = new \SimpleXMLElement('<field name="position_selection" type="list" label="COM_JOOMLEAGUE_PROJECT_POSITIONS_MODE" filter="cmd" validate="options"><option value="profile">COM_JOOMLEAGUE_PROJECT_POSITIONS_INHERIT</option><option value="selected">COM_JOOMLEAGUE_PROJECT_POSITIONS_SELECTED</option></field>');
+			$positions = new \SimpleXMLElement('<field name="position_codes" type="list" multiple="true" label="COM_JOOMLEAGUE_PROJECT_POSITIONS_LABEL" description="COM_JOOMLEAGUE_PROJECT_POSITIONS_DESC" filter="array" validate="options" showon="position_selection:selected" />');
+			foreach ($policy->available((int) $project->id) as $position) {
+				$option = $positions->addChild('option', htmlspecialchars(Text::_($position['name_key']), ENT_XML1, 'UTF-8'));
+				$option->addAttribute('value', $position['code']);
+			}
+			$form->setField($selection, null, true, 'details');
+			$form->setField($positions, null, true, 'details');
+			$storedCodes = ProjectPositionPolicy::decode($project->position_codes_json ?? null);
+			$postedSelection = array_key_exists('position_selection', $values);
+			$form->setValue('position_selection', null, $postedSelection ? $values['position_selection'] : ($storedCodes === null ? 'profile' : 'selected'));
+			$form->setValue('position_codes', null, $postedSelection ? ($values['position_codes'] ?? []) : ($storedCodes ?? []));
+		}
 	}
 
 	public function save($data): bool
@@ -135,7 +164,50 @@ final class ProjectModel extends AdminModel implements CurrentUserInterface
 			$data['default_start_time'] = (string) $profile['payload']['match_structure']['default_start_time'];
 		}
 
+		try {
+			$data['position_codes_json'] = $existing->position_codes_json ?? null;
+			if (array_key_exists('position_selection', $data)) {
+				if (!in_array($data['position_selection'], ['profile', 'selected'], true)) throw new \UnexpectedValueException('Invalid position mode.');
+				if ($data['position_selection'] === 'profile') $data['position_codes_json'] = null;
+				else {
+					$available = $existing ? (new ProjectPositionPolicy($this->getDatabase()))->available((int) $existing->id, $profile['payload']) : $profile['payload']['positions'];
+					$data['position_codes_json'] = ProjectPositionPolicy::encode($data['position_codes'] ?? [], $available);
+				}
+			}
+		} catch (\Throwable) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_PROJECT_POSITIONS_INVALID'));
+			return false;
+		}
+		unset($data['position_selection'], $data['position_codes']);
 		return parent::save($data);
+	}
+
+	public function delete(&$pks): bool
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', (array) $pks), static fn (int $id): bool => $id > 0)));
+		sort($ids, SORT_NUMERIC);
+		$db = $this->getDatabase();
+		$db->transactionStart(true);
+		$statementGuard = null;
+		try {
+			$statementGuard = \Joomleague\Component\Joomleague\Administrator\Service\PostgresqlStatementGuard::attach($db);
+			$locks = new StandingsFreshnessState($db);
+			foreach ($ids as $id) {
+				$locks->lockProject($id);
+			}
+			$result = parent::delete($pks);
+			if (!$result) {
+				$db->transactionRollback(true);
+				return false;
+			}
+			$db->transactionCommit(true);
+			return true;
+		} catch (\Throwable $error) {
+			$db->transactionRollback(true);
+			throw $error;
+		} finally {
+			$statementGuard?->detach($db);
+		}
 	}
 
 	protected function prepareTable($table): void

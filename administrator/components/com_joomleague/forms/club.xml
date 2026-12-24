@@ -6,10 +6,14 @@
 		<field name="short_name" type="text" label="COM_JOOMLEAGUE_FIELD_SHORT_NAME_LABEL" description="COM_JOOMLEAGUE_FIELD_CLUB_SHORT_NAME_DESC" maxlength="100" />
 		<field name="country_code" type="text" label="COM_JOOMLEAGUE_FIELD_COUNTRY_CODE_LABEL" description="COM_JOOMLEAGUE_FIELD_CLUB_COUNTRY_CODE_DESC" maxlength="8" size="8" filter="cmd" />
 		<field name="website" type="url" label="COM_JOOMLEAGUE_FIELD_WEBSITE_LABEL" description="COM_JOOMLEAGUE_FIELD_CLUB_WEBSITE_DESC" maxlength="2048" filter="url" />
+		<field name="contact_email" type="email" label="COM_JOOMLEAGUE_FIELD_PRIVATE_CONTACT_EMAIL" description="COM_JOOMLEAGUE_FIELD_PRIVATE_CONTACT_EMAIL_DESC" maxlength="254" filter="raw" />
 		<field name="external_code" type="text" label="COM_JOOMLEAGUE_FIELD_EXTERNAL_CODE_LABEL" description="COM_JOOMLEAGUE_FIELD_CLUB_EXTERNAL_CODE_DESC" maxlength="191" />
 	</fieldset>
 	<fieldset name="media" label="COM_JOOMLEAGUE_FIELDSET_MEDIA">
 		<field name="logo" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_LABEL" description="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_DESC" types="images" directory="com_joomleague/clubs" />
+		<field name="logo_small" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_SMALL" description="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_VARIANT_DESC" types="images" directory="com_joomleague/clubs" />
+		<field name="logo_middle" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_MIDDLE" description="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_VARIANT_DESC" types="images" directory="com_joomleague/clubs" />
+		<field name="logo_big" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_BIG" description="COM_JOOMLEAGUE_FIELD_CLUB_LOGO_VARIANT_DESC" types="images" directory="com_joomleague/clubs" />
 		<field name="media_history" type="subform" label="COM_JOOMLEAGUE_FIELD_LOGO_HISTORY_LABEL" description="COM_JOOMLEAGUE_FIELD_LOGO_HISTORY_DESC" formsource="administrator/components/com_joomleague/forms/organization_media_history.xml" multiple="true" layout="joomla.form.field.subform.repeatable-table" buttons="add" />
 	</fieldset>
 	<fieldset name="history" label="COM_JOOMLEAGUE_FIELDSET_CLUB_HISTORY">

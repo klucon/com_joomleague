@@ -92,7 +92,13 @@ final class RoundModel extends AdminModel implements CurrentUserInterface
 
 	protected function canDelete($record): bool
 	{
-		return $this->canEditSchedule((int) ($record->project_id ?? 0));
+		if (!$this->canEditSchedule((int) ($record->project_id ?? 0))) return false;
+		$id = (int) ($record->id ?? 0);
+		if ($id > 0 && (int) $this->getDatabase()->setQuery('SELECT COUNT(*) FROM #__joomleague_entry_member_status WHERE start_round_id=' . $id . ' OR end_round_id=' . $id)->loadResult() > 0) {
+			$this->setError(\Joomla\CMS\Language\Text::_('COM_JOOMLEAGUE_MEMBER_STATUS_ROUND_IN_USE'));
+			return false;
+		}
+		return true;
 	}
 
 	protected function canEditState($record): bool

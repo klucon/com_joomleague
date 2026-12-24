@@ -34,7 +34,7 @@ final class MatchActorRoleRepository
 		$profile = json_decode((string) $project->payload_json, true, 512, JSON_THROW_ON_ERROR);
 		$this->profileValidator->validate($profile);
 		unset($project->payload_json);
-		return ['project' => $project, 'profile' => $profile, 'roles' => $this->competitionRoles($profile)];
+		return ['project' => $project, 'profile' => $profile, 'roles' => $this->competitionRoles($profile, $projectId)];
 	}
 
 	/** @return array{match:object,project:object,profile:array<string,mixed>,roles:array<string,array<string,string>>} */
@@ -54,7 +54,7 @@ final class MatchActorRoleRepository
 		$this->profileValidator->validate($profile);
 		unset($match->payload_json);
 		$project = (object) ['id' => (int) $match->project_id, 'name' => (string) $match->project_name, 'timezone' => (string) $match->project_timezone];
-		return ['match' => $match, 'project' => $project, 'profile' => $profile, 'roles' => $this->competitionRoles($profile)];
+		return ['match' => $match, 'project' => $project, 'profile' => $profile, 'roles' => $this->competitionRoles($profile, (int) $match->project_id)];
 	}
 
 	/** @return array{persons:list<object>,teams:list<object>} */
@@ -274,10 +274,10 @@ final class MatchActorRoleRepository
 	}
 
 	/** @param array<string,mixed> $profile @return array<string,array<string,mixed>> */
-	private function competitionRoles(array $profile): array
+	private function competitionRoles(array $profile, int $projectId): array
 	{
 		$roles = [];
-		foreach ($profile['positions'] ?? [] as $position) {
+		foreach ((new ProjectPositionPolicy($this->database))->positions($projectId, $profile) as $position) {
 			$domain = is_string($position['role_domain'] ?? null) ? $position['role_domain'] : (($position['person_type'] ?? null) === 'official' ? RoleDomain::COMPETITION_OFFICIAL : null);
 			if (!is_string($domain) || !RoleDomain::isCompetitionActor($domain) || !is_string($position['code'] ?? null) || !is_string($position['name_key'] ?? null)) continue;
 			$roles[$position['code']] = [

@@ -73,6 +73,10 @@ final class ProfileTemplateConfigRepository
 				}
 
 				$this->registry->validateValues($templateCode, $params);
+				if (in_array($templateCode, ['ranking', 'race_results'], true)) {
+					\Joomleague\Component\Joomleague\Domain\Service\RankingColumnSelection::parse($params, array_column($profile['standings']['calculation']['metrics'] ?? [], 'code'));
+					if (array_key_exists('ordered_metric_codes', $params)) $params['ordered_metric_labels'] ??= '';
+				}
 
 				if ($params === []) {
 					$records[$templateCode] = null;
@@ -131,21 +135,7 @@ final class ProfileTemplateConfigRepository
 	/** @param array<string,mixed> $profile @return list<string> */
 	private function supportedTemplateCodes(array $profile): array
 	{
-		$defaults = $profile['template_defaults'] ?? null;
-
-		if (!is_array($defaults) || array_is_list($defaults)) {
-			throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
-		}
-
-		foreach ($defaults as $code => $values) {
-			if (!is_string($code) || !is_array($values) || array_is_list($values)) {
-				throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
-			}
-
-			$this->registry->validateValues($code, $values);
-		}
-
-		return array_keys($defaults);
+		return array_keys($this->registry->defaultsForProfile($profile));
 	}
 
 	private function lockProfileVersion(int $profileVersionId): void

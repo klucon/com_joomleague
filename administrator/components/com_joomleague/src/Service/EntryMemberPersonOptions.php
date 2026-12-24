@@ -17,8 +17,9 @@ final class EntryMemberPersonOptions
 	public function context(int $entryId, int $memberId, User $user): object
 	{
 		$personId = 0;
+		$stored = null;
 		if ($memberId > 0) {
-			$query = $this->db->getQuery(true)->select(['entry_id', 'person_id'])->from($this->db->quoteName('#__joomleague_project_entry_member'))
+			$query = $this->db->getQuery(true)->select(['entry_id', 'person_id', 'role_code', 'member_person_type'])->from($this->db->quoteName('#__joomleague_project_entry_member'))
 				->where('id = :member')->bind(':member', $memberId, ParameterType::INTEGER);
 			$stored = $this->db->setQuery($query)->loadObject();
 			if (!$stored) throw new \RuntimeException('Unavailable membership');
@@ -31,6 +32,12 @@ final class EntryMemberPersonOptions
 			|| !$user->authorise($memberId > 0 ? 'core.edit' : 'core.create', $asset)
 			|| ($entry->profile['entry_model']['members_supported'] ?? false) !== true) throw new \RuntimeException('Lookup not permitted');
 		$entry->current_person_id = $personId;
+		$entry->position_options = (new ProjectPositionPolicy($this->db))->positions((int) $entry->project_id, $entry->profile);
+		if ($stored !== null && $stored->role_code && !in_array($stored->role_code, array_column($entry->position_options, 'code'), true)) {
+			foreach ((new ProjectPositionPolicy($this->db))->available((int) $entry->project_id, $entry->profile) as $position) {
+				if ($position['code'] === $stored->role_code && $position['person_type'] === $stored->member_person_type) $entry->position_options[] = $position;
+			}
+		}
 		$clubId = 0;
 		if ((int) $entry->team_id > 0) {
 			$teamId = (int) $entry->team_id;

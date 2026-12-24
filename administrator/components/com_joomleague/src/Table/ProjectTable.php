@@ -17,6 +17,8 @@ use Joomla\String\StringHelper;
 final class ProjectTable extends Table
 {
 	protected $_supportNullValue = true;
+	private bool $clearPositionSelection = false;
+	private bool $clearManualRound = false;
 
 	public function __construct(DatabaseDriver $database)
 	{
@@ -25,11 +27,26 @@ final class ProjectTable extends Table
 
 	public function bind($array, $ignore = '')
 	{
+		if (is_array($array) && array_key_exists('position_codes_json', $array)) {
+			$this->clearPositionSelection = $array['position_codes_json'] === null && ($this->position_codes_json ?? null) !== null;
+		}
+		if (is_array($array) && array_key_exists('manual_round_id', $array)) {
+			$this->clearManualRound = in_array($array['manual_round_id'], [null, '', 0, '0'], true)
+				&& ($this->manual_round_id ?? null) !== null;
+		}
 		if (isset($array['rules']) && is_array($array['rules'])) {
 			$this->setRules(new Rules($array['rules']));
 		}
 
 		return parent::bind($array, $ignore);
+	}
+
+	public function store($updateNulls = false)
+	{
+		// Joomla otherwise skips NULL updates when restoring profile inheritance.
+		$stored = parent::store($updateNulls || $this->clearPositionSelection || $this->clearManualRound);
+		if ($stored) $this->clearPositionSelection = $this->clearManualRound = false;
+		return $stored;
 	}
 
 	/** Store a new clone inside the caller's PostgreSQL transaction, including its asset. */
@@ -69,8 +86,51 @@ final class ProjectTable extends Table
 		return true;
 	}
 
+	public function delete($pk = null)
+	{
+		$db = $this->getDatabase();
+		$db->transactionStart(true);
+		$trackAssets = $this->_trackAssets;
+		$statementGuard = null;
+		try {
+			$statementGuard = \Joomleague\Component\Joomleague\Administrator\Service\PostgresqlStatementGuard::attach($db);
+			$id = (int) (is_array($pk) ? ($pk['id'] ?? 0) : ($pk ?? $this->id));
+			(new \Joomleague\Component\Joomleague\Domain\Service\StandingsFreshnessState($db))->lockProject($id);
+			$db->setQuery('DELETE FROM #__joomleague_entry_member_status WHERE member_id IN (SELECT member.id FROM #__joomleague_project_entry_member AS member INNER JOIN #__joomleague_project_entry AS entry ON entry.id=member.entry_id WHERE entry.project_id=' . $id . ')')->execute();
+			(new \Joomleague\Component\Joomleague\Administrator\Service\ProjectGroupLifecycle($db))->deleteGroups($id);
+			// Joomla's default nested-set asset lock can commit the caller's transaction.
+			$this->_trackAssets = false;
+			if (!parent::delete($pk)) {
+				$db->transactionRollback(true);
+				return false;
+			}
+			if ($trackAssets) {
+				$asset = new TransactionalAssetTable($db, $this->getDispatcher());
+				if ($asset->loadByName($this->_getAssetName()) && !$asset->delete()) {
+					$this->setError($asset->getError());
+					$db->transactionRollback(true);
+					return false;
+				}
+			}
+			$db->transactionCommit(true);
+			return true;
+		} catch (\Throwable $error) {
+			$db->transactionRollback(true);
+			throw $error;
+		} finally {
+			$statementGuard?->detach($db);
+			$this->_trackAssets = $trackAssets;
+		}
+	}
+
 	public function check(): bool
 	{
+		try {
+			\Joomleague\Component\Joomleague\Administrator\Service\ProjectPositionPolicy::decode($this->position_codes_json ?? null);
+		} catch (\Throwable) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_PROJECT_POSITIONS_INVALID'));
+			return false;
+		}
 		foreach (['name', 'alias', 'code', 'external_code', 'project_type', 'timezone', 'default_start_time', 'lifecycle_state'] as $field) {
 			$this->{$field} = StringHelper::trim((string) ($this->{$field} ?? ''));
 		}
@@ -103,6 +163,15 @@ final class ProjectTable extends Table
 			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_PROJECT_ROUND_MODE_INVALID'));
 			return false;
 		}
+		$manualRound = $this->manual_round_id ?? null;
+		if ($manualRound === null || $manualRound === '' || $manualRound === 0 || $manualRound === '0') {
+			$this->manual_round_id = null;
+		} elseif (filter_var($manualRound, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+			|| (int) $this->id < 1 || !(new \Joomleague\Component\Joomleague\Domain\Service\ProjectRoundClock($this->getDatabase()))
+				->containsPublishedRound((int) $this->id, (int) $manualRound)) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_PROJECT_MANUAL_ROUND_INVALID'));
+			return false;
+		}
 
 		if (!in_array($this->lifecycle_state, ['draft', 'active', 'completed', 'archived'], true)) {
 			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_PROJECT_LIFECYCLE_INVALID'));
@@ -112,6 +181,15 @@ final class ProjectTable extends Table
 		if ($this->start_date && $this->end_date && $this->end_date < $this->start_date) {
 			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_PROJECT_DATE_ORDER'));
 			return false;
+		}
+
+		foreach (['match_events_editor', 'substitutions_editor'] as $field) {
+			$value = $this->{$field} ?? 1;
+			if (!in_array((string) $value, ['0', '1'], true)) {
+				$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_PROJECT_EDITOR_SWITCH_INVALID'));
+				return false;
+			}
+			$this->{$field} = (int) $value;
 		}
 
 		if ($this->auto_advance_seconds !== null && $this->auto_advance_seconds !== '' && (int) $this->auto_advance_seconds < 0) {

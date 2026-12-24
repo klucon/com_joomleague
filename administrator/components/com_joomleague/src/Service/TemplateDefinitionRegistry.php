@@ -52,6 +52,27 @@ final class TemplateDefinitionRegistry
 				?? throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_ERROR_DEFINITION_UNKNOWN');
 	}
 
+	/** Add core presentation scopes without modifying immutable sport payloads. */
+	public function defaultsForProfile(array $profile): array
+	{
+		$defaults = $profile['template_defaults'] ?? null;
+		if (!is_array($defaults) || array_is_list($defaults)) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
+		foreach ($defaults as $code => $values) {
+			if (!is_string($code) || !is_array($values) || (array_is_list($values) && !(in_array($code, ['overall', 'participant'], true) && $values === []))) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_PROFILE_DEFAULTS_INVALID');
+			$this->validateValues($code, $values);
+		}
+		foreach (['overall', 'participant', 'teamplan', 'clubplan', 'participants', 'projectclubs', 'personnel', 'nextmatch', 'clubrivals', 'club', 'team', 'venue', 'staff', 'official', 'eventranking', 'statranking', 'bracket', 'statisticsoverview', 'participantstats'] as $core) {
+			if (isset($this->all()[$core])) $defaults += [$core => []];
+		}
+		if ((isset($defaults['ranking']) || isset($defaults['race_results'])) && isset($this->all()['progression'])) {
+			$defaults += ['progression' => []];
+		}
+		if (($profile['contest']['type'] ?? null) === 'head_to_head' && isset($this->all()['resultmatrix'])) {
+			$defaults += ['resultmatrix' => []];
+		}
+		return $defaults;
+	}
+
 	/** @param array<string, mixed> $values */
 	public function validateValues(string $code, array $values): void
 	{
@@ -87,6 +108,16 @@ final class TemplateDefinitionRegistry
 		}
 
 		$this->validateValuesFromDefinition($code, $definition);
+		if (!is_array($definition['profile_defaults'] ?? [])) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_DEFINITION_INVALID');
+		foreach ($definition['profile_defaults'] ?? [] as $profileCode => $values) {
+			if (!is_string($profileCode) || preg_match('/^[a-z][a-z0-9_-]*$/D', $profileCode) !== 1 || !is_array($values)) {
+				throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_DEFINITION_INVALID');
+			}
+			foreach ($values as $field => $value) {
+				$metadata = $definition['fields'][$field] ?? throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_FIELD_UNKNOWN');
+				$this->validateValue($code, (string) $field, $metadata, $value);
+			}
+		}
 	}
 
 	/** @param array<string, mixed> $definition */
@@ -118,6 +149,12 @@ final class TemplateDefinitionRegistry
 					throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_FIELD_INVALID');
 				}
 			}
+			foreach (['min', 'max'] as $bound) {
+				if (isset($metadata[$bound]) && ($metadata['type'] !== 'integer' || !is_int($metadata[$bound]))) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_FIELD_INVALID');
+			}
+			if (isset($metadata['min'], $metadata['max']) && $metadata['min'] > $metadata['max']) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_FIELD_INVALID');
+			if (isset($metadata['max_length']) && ($metadata['type'] !== 'string' || !is_int($metadata['max_length']) || $metadata['max_length'] < 0)) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_FIELD_INVALID');
+			if (isset($metadata['preserve_whitespace']) && ($metadata['type'] !== 'string' || !is_bool($metadata['preserve_whitespace']))) throw new \UnexpectedValueException('COM_JOOMLEAGUE_TEMPLATE_ERROR_FIELD_INVALID');
 
 			if (array_key_exists($field, $definition['defaults'])) {
 				$this->validateValue($code, (string) $field, $metadata, $definition['defaults'][$field]);
@@ -135,7 +172,19 @@ final class TemplateDefinitionRegistry
 			default => false,
 		};
 
-		if (!$valid || (isset($metadata['enum']) && !in_array($value, $metadata['enum'], true))) {
+		if (!$valid || (isset($metadata['enum']) && !in_array($value, $metadata['enum'], true))
+			|| ($valid && $metadata['type'] === 'string' && isset($metadata['max_length']) && strlen($value) > $metadata['max_length'])
+			|| ($valid && $metadata['type'] === 'integer' && ((isset($metadata['min']) && $value < $metadata['min']) || (isset($metadata['max']) && $value > $metadata['max'])))) {
+			throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_ERROR_VALUE_INVALID');
+		}
+		if ($field === 'position_zones' && $value !== '') {
+			StandingsZoneRanges::parse($value);
+		}
+		if ($field === 'position_zone_line_color' && $value !== '#000000' && !StandingsZoneRanges::validColor($value)) {
+			throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_ERROR_VALUE_INVALID');
+		}
+		if (in_array($field, ['favorite_background_color', 'favorite_text_color', 'matrix_first_win_color', 'matrix_tie_color', 'matrix_second_win_color'], true)
+			&& $value !== '' && !StandingsZoneRanges::validColor($value)) {
 			throw new \InvalidArgumentException('COM_JOOMLEAGUE_TEMPLATE_ERROR_VALUE_INVALID');
 		}
 	}

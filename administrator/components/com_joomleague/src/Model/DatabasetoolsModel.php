@@ -25,9 +25,9 @@ final class DatabasetoolsModel extends BaseDatabaseModel
 	}
 
 	/** @param list<string> $tables */
-	public function export(array $tables): string
+	public function export(array $tables, bool $includePrivateContacts = false): string
 	{
-		return $this->service()->export($tables);
+		return $this->service()->export($tables, $includePrivateContacts);
 	}
 
 	private function service(): SqlDataExchangeService

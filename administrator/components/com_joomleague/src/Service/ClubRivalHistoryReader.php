@@ -34,7 +34,7 @@ final class ClubRivalHistoryReader
 				'project.id AS project_id', 'project.name AS project_name', 'project.project_type',
 				'season.id AS season_id', 'season.name AS season_name', 'competition.id AS competition_id', 'competition.name AS competition_name',
 				'round.name AS round_name',
-				'participant.slot_number', 'entry.id AS entry_id', 'team.id AS team_id', 'team.name AS team_name',
+				'participant.slot_number', 'entry.id AS entry_id', 'team.id AS team_id', 'team.name AS team_name', 'team.middle_name AS team_middle_name', 'team.short_name AS team_short_name',
 				'club.id AS club_id', 'club.name AS club_name', 'value.numeric_value', 'value.result_rank',
 			])
 			->from($db->quoteName('#__joomleague_project_match', 'match'))
@@ -101,6 +101,8 @@ final class ClubRivalHistoryReader
 			$stats['own_team_name'] = $grouping === 'team' ? (string) $own->team_name : '';
 			$stats['opponent_team_id'] = $grouping === 'team' ? (int) $opponent->team_id : 0;
 			$stats['opponent_name'] = $grouping === 'team' ? (string) $opponent->team_name : (string) $opponent->club_name;
+			$stats['opponent_middle_name'] = $grouping === 'team' ? (string) ($opponent->team_middle_name ?? '') : '';
+			$stats['opponent_short_name'] = $grouping === 'team' ? (string) ($opponent->team_short_name ?? '') : '';
 			$stats[$comparison > 0 ? 'wins' : ($comparison < 0 ? 'losses' : 'draws')]++;
 			$stats['scored'] = StandingsDecimal::add($stats['scored'], (string) $own->numeric_value);
 			$stats['conceded'] = StandingsDecimal::add($stats['conceded'], (string) $opponent->numeric_value);

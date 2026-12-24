@@ -32,6 +32,8 @@ final class ProjectContextRepository
 				$this->database->quoteName('project.timezone'),
 				$this->database->quoteName('project.default_start_time'),
 				$this->database->quoteName('project.profile_version_id'),
+				$this->database->quoteName('project.sport_type_id'),
+				$this->database->quoteName('project.template_master_project_id'),
 				$this->database->quoteName('competition.name', 'competition_name'),
 				$this->database->quoteName('season.name', 'season_name'),
 				$this->database->quoteName('sport_type.name', 'sport_type_name'),

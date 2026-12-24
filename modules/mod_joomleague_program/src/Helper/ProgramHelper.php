@@ -98,6 +98,8 @@ final class ProgramHelper
 			return $config['sort_direction'] === 'desc' ? -$result : $result;
 		});
 
+		foreach ($items as &$item) $item['show_detail'] = \Joomleague\Component\Joomleague\Domain\Service\MatchDetailVisibility::allows($templateConfig, $item['participants'], (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_joomleague')->get('site_club_id', 0));
+		unset($item);
 		if ($config['participant_limit'] > 0) {
 			foreach ($items as &$item) {
 				$item['participants'] = array_slice($item['participants'], 0, $config['participant_limit']);

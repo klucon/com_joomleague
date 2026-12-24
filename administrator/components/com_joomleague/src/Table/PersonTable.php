@@ -14,6 +14,8 @@ use Joomla\String\StringHelper;
 
 final class PersonTable extends Table
 {
+	use PrivateContactEmailStorage;
+
 	protected $_supportNullValue = true;
 	protected $_trackAssets = false;
 
@@ -25,6 +27,7 @@ final class PersonTable extends Table
 
 	public function check(): bool
 	{
+		if (!$this->checkPrivateContactEmail()) return false;
 		$this->contact_id = (int) ($this->contact_id ?? 0) ?: null;
 		$this->club_id = (int) ($this->club_id ?? 0) ?: null;
 		$this->first_name = StringHelper::trim((string) $this->first_name);

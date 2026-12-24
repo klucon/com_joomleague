@@ -21,6 +21,7 @@ final class ProgrammeTickerConfiguration
 			'sport_type_id' => self::id($params->get('sport_type_id', 0)),
 			'season_id' => self::id($params->get('season_id', 0)),
 			'project_id' => self::id($params->get('project_id', 0)),
+			'favorite_project_id' => self::id($params->get('favorite_project_id', 0)),
 			'stage_id' => self::id($params->get('stage_id', 0)),
 			'round_id' => self::id($params->get('round_id', 0)),
 			'club_id' => self::id($params->get('club_id', 0)),

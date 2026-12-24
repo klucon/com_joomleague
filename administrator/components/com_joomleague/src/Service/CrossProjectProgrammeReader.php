@@ -17,7 +17,7 @@ final class CrossProjectProgrammeReader
 	 * @param list<int> $viewLevels
 	 * @return list<array<string,mixed>>
 	 */
-	public function between(array $viewLevels, int $fromUnix, int $toUnix, int $sportTypeId = 0, int $clubId = 0, int $projectId = 0, int $seasonId = 0, int $stageId = 0, int $roundId = 0, int $entryId = 0, int $venueId = 0): array
+	public function between(array $viewLevels, int $fromUnix, int $toUnix, int $sportTypeId = 0, int $clubId = 0, int $projectId = 0, int $seasonId = 0, int $stageId = 0, int $roundId = 0, int $entryId = 0, int $venueId = 0, int $favoriteProjectId = 0): array
 	{
 		$viewLevels = array_values(array_unique(array_filter(array_map('intval', $viewLevels), static fn(int $id): bool => $id > 0)));
 		$viewLevels = $viewLevels === [] ? [1] : $viewLevels;
@@ -26,6 +26,16 @@ final class CrossProjectProgrammeReader
 		}
 
 		$db = $this->database;
+		$favoriteEntries = [];
+		if ($favoriteProjectId > 0) {
+			$teams = (new ProjectFavoriteTeamReader($db))->publicIds($favoriteProjectId, $viewLevels);
+			if ($teams === []) return [];
+			$entries = $db->getQuery(true)->select(['id', 'project_id'])->from('#__joomleague_project_entry')
+				->where('published=1')->whereIn('team_id', $teams);
+			foreach ($db->setQuery($entries)->loadObjectList() as $entry) {
+				$favoriteEntries[(int) $entry->project_id][] = (int) $entry->id;
+			}
+		}
 		$query = $db->getQuery(true)
 			->select('project.id')
 			->from($db->quoteName('#__joomleague_project', 'project'))
@@ -47,9 +57,11 @@ final class CrossProjectProgrammeReader
 		$items = [];
 		foreach (array_map('intval', $db->setQuery($query)->loadColumn()) as $projectId) {
 			try {
-				$entryIds = null;
+				$entryIds = $favoriteProjectId > 0 ? ($favoriteEntries[$projectId] ?? []) : null;
+				if ($entryIds === []) continue;
 				if ($clubId > 0) {
-					$entryIds = $scopeResolver->resolve($projectId, 'club', $clubId, $viewLevels);
+					$clubEntries = $scopeResolver->resolve($projectId, 'club', $clubId, $viewLevels);
+					$entryIds = $entryIds === null ? $clubEntries : array_values(array_intersect($entryIds, $clubEntries));
 					if ($entryIds === []) {
 						continue;
 					}

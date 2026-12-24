@@ -6,6 +6,7 @@
 	<fields name="request">
 		<fieldset name="request">
 			<field name="team_id" type="sql" required="true" label="COM_JOOMLEAGUE_TEAM_REQUEST_TEAM_LABEL" description="COM_JOOMLEAGUE_TEAM_REQUEST_TEAM_DESC" query="SELECT id AS value, name AS text FROM #__joomleague_team WHERE published = 1 ORDER BY name, id" key_field="value" value_field="text" />
+			<field name="project_id" type="sql" required="false" filter="integer" label="COM_JOOMLEAGUE_TEAM_REQUEST_PROJECT_LABEL" description="COM_JOOMLEAGUE_TEAM_REQUEST_PROJECT_DESC" query="SELECT id AS value, COALESCE(NULLIF(name, ''), CONCAT('ID ', id)) AS text FROM #__joomleague_project WHERE published = 1 ORDER BY name, id" key_field="value" value_field="text"><option value="">COM_JOOMLEAGUE_CLUB_REQUEST_PROJECT_NONE</option></field>
 		</fieldset>
 	</fields>
 </metadata>

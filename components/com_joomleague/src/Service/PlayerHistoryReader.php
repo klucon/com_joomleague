@@ -20,6 +20,8 @@ final class PlayerHistoryReader
 		$levels = array_values(array_filter(array_unique(array_map('intval', $viewLevels)), static fn(int $id): bool => $id > 0));
 		if ($personId < 1 || $levels === []) return ['history' => [], 'profiles' => [], 'projects' => []];
 		$db = $this->database;
+		// Query bindings are by reference; keep the typed ID separate from driver conversions.
+		$personParameter = $personId;
 		$access = static fn(string $alias): string => $db->quoteName($alias . '.access') . ' IN (' . implode(',', $levels) . ')';
 		$query = $db->getQuery(true)->select([
 			'member.*', 'item.project_id', 'item.scheduled_start', 'item.timezone', 'item.duration_minutes',
@@ -43,7 +45,7 @@ final class PlayerHistoryReader
 			->where('member.person_id=:person')->where('member.published=1')->where("member.member_person_type='player'")
 			->where($access('person'))->where($access('project'))->where($access('competition'))->where($access('season'))
 			->where("(entry.entry_kind='group' OR (entry.entry_kind='team' AND team.id IS NOT NULL) OR (entry.entry_kind='person' AND entry_person.id IS NOT NULL))")
-			->bind(':person', $personId, ParameterType::INTEGER)->order('item.scheduled_start DESC,item.id DESC,member.id ASC');
+			->bind(':person', $personParameter, ParameterType::INTEGER)->order('item.scheduled_start DESC,item.id DESC,member.id ASC');
 		$members = $db->setQuery($query)->loadObjectList();
 		if ($members === []) return ['history' => [], 'profiles' => [], 'projects' => []];
 		$matchIds = array_values(array_unique(array_map(static fn(object $row): int => (int) $row->match_id, $members)));
@@ -51,8 +53,8 @@ final class PlayerHistoryReader
 		foreach (array_chunk($matchIds, 300) as $ids) {
 			foreach ($db->setQuery($db->getQuery(true)->select('lineup.*')->from($db->quoteName('#__joomleague_match_lineup_member', 'lineup'))->whereIn('lineup.match_id', $ids, ParameterType::INTEGER)->where('lineup.published=1'))->loadObjectList() as $row) $lineups[(int) $row->match_participant_id][] = $row;
 			foreach ($db->setQuery($db->getQuery(true)->select('lineup_change.*')->from($db->quoteName('#__joomleague_match_lineup_change', 'lineup_change'))->whereIn('lineup_change.match_id', $ids, ParameterType::INTEGER)->order('lineup_change.sequence_number ASC,lineup_change.id ASC'))->loadObjectList() as $row) $changes[(int) $row->match_participant_id][] = $row;
-			foreach ($db->setQuery($db->getQuery(true)->select('event.*')->from($db->quoteName('#__joomleague_match_event', 'event'))->whereIn('event.match_id', $ids, ParameterType::INTEGER)->where('event.primary_person_id=:person')->where('event.published=1')->bind(':person', $personId, ParameterType::INTEGER))->loadObjectList() as $row) $events[(int) $row->match_id][] = $row;
-			foreach ($db->setQuery($db->getQuery(true)->select('value.*')->from($db->quoteName('#__joomleague_match_statistic_value', 'value'))->whereIn('value.match_id', $ids, ParameterType::INTEGER)->where('value.person_id=:person')->where('value.published=1')->where('value.segment_key=0')->where("value.target_kind='person'")->bind(':person', $personId, ParameterType::INTEGER))->loadObjectList() as $row) $statistics[(int) $row->match_id][] = $row;
+			foreach ($db->setQuery($db->getQuery(true)->select('event.*')->from($db->quoteName('#__joomleague_match_event', 'event'))->whereIn('event.match_id', $ids, ParameterType::INTEGER)->where('event.primary_person_id=:person')->where('event.published=1')->bind(':person', $personParameter, ParameterType::INTEGER))->loadObjectList() as $row) $events[(int) $row->match_id][] = $row;
+			foreach ($db->setQuery($db->getQuery(true)->select('value.*')->from($db->quoteName('#__joomleague_match_statistic_value', 'value'))->whereIn('value.match_id', $ids, ParameterType::INTEGER)->where('value.person_id=:person')->where('value.published=1')->where('value.segment_key=0')->where("value.target_kind='person'")->bind(':person', $personParameter, ParameterType::INTEGER))->loadObjectList() as $row) $statistics[(int) $row->match_id][] = $row;
 		}
 		$profiles = []; $programme = []; $profileCache = []; $projects = []; $history = [];
 		foreach ($members as $member) {
@@ -70,9 +72,14 @@ final class PlayerHistoryReader
 			$duration = ($structure['type'] ?? '') === 'timed_periods' && isset($structure['period_count'], $structure['period_length_minutes']) ? (float) $structure['period_count'] * (float) $structure['period_length_minutes'] : null;
 			$legacyProject = json_decode((string) $member->project_metadata, true)['legacy'] ?? [];
 			$legacyMember = json_decode((string) $member->metadata_json, true)['legacy_source_table'] ?? null;
-			if ($legacyMember === 'match_player' && isset($legacyProject['game_regular_time']) && is_numeric($legacyProject['game_regular_time'])) $duration = (float) $legacyProject['game_regular_time'];
+			$legacyEvents = null;
+			if ($legacyMember === 'match_player') {
+				$duration = PlayerParticipation::legacyDuration($legacyProject['game_regular_time'] ?? null);
+				$legacyEvents = array_filter($events[$matchId] ?? [], static fn(object $event): bool =>
+					$event->match_participant_id === null || (int) $event->match_participant_id === $participantId);
+			}
 			$dismissal = null;
-			foreach ($profile['event_types'] ?? [] as $definition) {
+			foreach ($legacyEvents === null ? ($profile['event_types'] ?? []) : [] as $definition) {
 				if (empty($definition['leads_to_suspension'])) continue;
 				foreach ($events[$matchId] ?? [] as $event) {
 					if ($event->event_code !== $definition['code'] || ($event->match_participant_id !== null && (int) $event->match_participant_id !== $participantId)) continue;
@@ -81,7 +88,7 @@ final class PlayerHistoryReader
 					$dismissal = $dismissal === null ? $clock : min($dismissal, $clock);
 				}
 			}
-			$participation = PlayerParticipation::calculate($member, $lineups[$participantId] ?? [], $changes[$participantId] ?? [], $duration, $dismissal);
+			$participation = PlayerParticipation::calculate($member, $lineups[$participantId] ?? [], $changes[$participantId] ?? [], $duration, $dismissal, $legacyEvents);
 			if (!$participation['played']) continue;
 			$profileCode = (string) $profile['code'];
 			$profiles[$profileCode] ??= ['name_key' => (string) $profile['name_key'], 'columns' => [], 'projects' => [], 'totals' => self::emptyTotals()];
@@ -98,7 +105,12 @@ final class PlayerHistoryReader
 				$values[$code] = $value;
 				$profiles[$profileCode]['columns'][$code] = ['name_key' => (string) $definition['name_key'], 'abbreviation_key' => (string) ($definition['abbreviation_key'] ?? $definition['name_key']), 'additive' => $definition['source'] === 'event' || ($definition['aggregation'] ?? '') === 'sum' || in_array($definition['value_type'] ?? 'integer', ['integer', 'duration'], true)];
 			}
-			if (isset($values['minutes_played'])) $participation['minutes'] = (float) $values['minutes_played'];
+			$recordedMinutes = self::recordedMinutes($statistics[$matchId] ?? [], $participantId, (int) $member->id, $personId);
+			if ($recordedMinutes !== null) {
+				$participation['minutes'] = $recordedMinutes;
+				$participation['timing_source'] = 'recorded';
+				$participation['timing_warning'] = false;
+			}
 			$key = $projectId . ':' . (int) $member->entry_id;
 			$summary = &$profiles[$profileCode]['projects'][$key];
 			$summary ??= ['project_id' => $projectId, 'entry_id' => (int) $member->entry_id, 'project_name' => (string) $member->project_name, 'season_name' => (string) $member->season_name, 'team_name' => $participant['name'], 'totals' => self::emptyTotals()];
@@ -115,6 +127,20 @@ final class PlayerHistoryReader
 	}
 
 	/** Filter already authorised summaries without changing the full project selector. */
+	/** Read an already published whole-match statistic without cross-role substitution. */
+	public static function recordedMinutes(array $statistics, int $participantId, int $lineupId, int $personId): ?float
+	{
+		foreach ($statistics as $statistic) {
+			if ($statistic->statistic_code !== 'minutes_played' || (int) $statistic->match_participant_id !== $participantId
+				|| (int) $statistic->person_id !== $personId
+				|| ($statistic->lineup_member_id !== null && (int) $statistic->lineup_member_id !== $lineupId)
+				|| $statistic->scope_code !== 'player' || !is_numeric($statistic->numeric_value)) continue;
+			$minutes = (float) $statistic->numeric_value;
+			if (is_finite($minutes) && $minutes >= 0) return $minutes;
+		}
+		return null;
+	}
+
 	public static function profilesForProject(array $profiles, int $projectId): array
 	{
 		if ($projectId === 0) return $profiles;

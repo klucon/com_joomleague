@@ -17,6 +17,7 @@ use Joomla\CMS\Uri\Uri;
 final class HtmlView extends BaseHtmlView
 {
 	public bool $canEditResults = false;
+	public bool $matchEventsEditor = true;
 	public array $items = []; public $pagination; public $state; public $filterForm; public array $activeFilters = []; public object $round; public array $entryOptions = []; public string $contestType = 'head_to_head'; public array $venueOptions = []; public bool $canEditSchedule = false;
 	public function display($tpl = null): void
 	{
@@ -36,6 +37,8 @@ final class HtmlView extends BaseHtmlView
 		if ($errors = $this->get('Errors')) throw new GenericDataException(implode("\n", $errors), 500);
 		$user = Factory::getApplication()->getIdentity(); ToolbarHelper::title(Text::sprintf('COM_JOOMLEAGUE_MATCHES_TITLE_ROUND', $this->round->name), 'play');
 		$asset = 'com_joomleague.project.' . (int) ($this->round->project_id ?? 0);
+		$switches = new \Joomleague\Component\Joomleague\Administrator\Service\ProjectEditorSwitches(Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class));
+		$this->matchEventsEditor = $switches->enabled((int) ($this->round->project_id ?? 0), $switches::EVENTS);
 		$this->canEditSchedule = $user->authorise('joomleague.project.edit.schedule', $asset);
 		$this->canEditResults = $user->authorise('joomleague.project.edit.results', $asset);
 		if ($this->canEditSchedule) ToolbarHelper::addNew('match.add');

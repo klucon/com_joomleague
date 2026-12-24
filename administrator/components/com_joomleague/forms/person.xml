@@ -11,6 +11,7 @@
 				<option value="0">COM_JOOMLEAGUE_OPTION_NO_CLUB</option>
 			</field>
 		<field name="external_code" type="text" label="COM_JOOMLEAGUE_FIELD_EXTERNAL_CODE_LABEL" description="COM_JOOMLEAGUE_FIELD_PERSON_EXTERNAL_CODE_DESC" maxlength="191" />
+		<field name="contact_email" type="email" label="COM_JOOMLEAGUE_FIELD_PRIVATE_CONTACT_EMAIL" description="COM_JOOMLEAGUE_FIELD_PRIVATE_CONTACT_EMAIL_DESC" maxlength="254" filter="raw" />
 	</fieldset>
 	<fieldset name="biography" label="COM_JOOMLEAGUE_FIELDSET_BIOGRAPHY">
 		<field name="birth_date" type="calendar" label="COM_JOOMLEAGUE_FIELD_BIRTH_DATE_LABEL" description="COM_JOOMLEAGUE_FIELD_BIRTH_DATE_DESC" format="%Y-%m-%d" filter="user_utc" showtime="false" todaybutton="true" translateformat="true" />

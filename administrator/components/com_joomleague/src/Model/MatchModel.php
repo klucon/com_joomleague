@@ -53,6 +53,10 @@ final class MatchModel extends AdminModel implements CurrentUserInterface
 	}
 	public function save($data): bool
 	{
+		if (array_key_exists('included_in_standings', $data) && !in_array($data['included_in_standings'], [0, 1, '0', '1'], true)) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_MATCH_VALUES_INVALID'));
+			return false;
+		}
 		$schedule = [
 			'participant_slot_1' => $data['participant_slot_1'] ?? 0,
 			'participant_slot_2' => $data['participant_slot_2'] ?? 0,
@@ -71,6 +75,7 @@ final class MatchModel extends AdminModel implements CurrentUserInterface
 		$oldPublished = $id > 0 ? (int) $owner->published : null;
 		$schedule['scheduled_time'] = MatchScheduleEditor::normalizeTime((string) $schedule['scheduled_time']);
 		$oldStatus = null;
+		$oldIncluded = null;
 		$data['round_id'] = (int) ($owner->round_id ?? $owner->id); $data['stage_id'] = (int) $owner->stage_id; $data['project_id'] = (int) $owner->project_id;
 		$data['contest_type'] = $this->projectContestType((int) $owner->project_id);
 		if (($schedule['scheduled_date'] === '') !== ($schedule['scheduled_time'] === '')) throw new \UnexpectedValueException(Text::_('COM_JOOMLEAGUE_ERROR_MATCH_VALUES_INVALID'));
@@ -86,10 +91,11 @@ final class MatchModel extends AdminModel implements CurrentUserInterface
 				throw new \RuntimeException(Text::_('COM_JOOMLEAGUE_ERROR_MATCH_INVALID'));
 			}
 			if ($id > 0) {
-				$locked = $db->setQuery('SELECT published, status_code FROM ' . $db->quoteName('#__joomleague_project_match') . ' WHERE id = ' . $id . ' FOR UPDATE')->loadAssoc();
+				$locked = $db->setQuery('SELECT published, status_code, included_in_standings FROM ' . $db->quoteName('#__joomleague_project_match') . ' WHERE id = ' . $id . ' FOR UPDATE')->loadAssoc();
 				if (!$locked) throw new \RuntimeException(Text::_('COM_JOOMLEAGUE_ERROR_MATCH_INVALID'));
 				$oldPublished = (int) $locked['published'];
 				$oldStatus = (string) $locked['status_code'];
+				$oldIncluded = (int) $locked['included_in_standings'];
 			}
 			if (!parent::save($data)) {
 				$db->transactionRollback(true);
@@ -107,7 +113,8 @@ final class MatchModel extends AdminModel implements CurrentUserInterface
 			$statementGuard?->detach($db);
 		}
 		if (($oldPublished !== null && array_key_exists('published', $data) && (int) $data['published'] !== $oldPublished)
-			|| ($oldStatus !== null && array_key_exists('status_code', $data) && (string) $data['status_code'] !== $oldStatus)) {
+			|| ($oldStatus !== null && array_key_exists('status_code', $data) && (string) $data['status_code'] !== $oldStatus)
+			|| ($oldIncluded !== null && array_key_exists('included_in_standings', $data) && (int) $data['included_in_standings'] !== $oldIncluded)) {
 			$this->refreshStandings([[(int) $data['project_id'], (int) $data['stage_id']]]);
 		}
 		return true;

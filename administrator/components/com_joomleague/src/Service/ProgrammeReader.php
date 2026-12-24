@@ -17,9 +17,10 @@ final class ProgrammeReader
 	/**
 	 * @param list<int>|null $entryIds Null means all project entries.
 	 * @param list<int> $viewLevels Joomla access levels authorised for the current visitor.
+	 * @param array{\DateTimeImmutable,\DateTimeImmutable}|null $window Inclusive start and exclusive end.
 	 * @return list<array<string,mixed>>
 	 */
-	public function forProject(int $projectId, ?array $entryIds, array $viewLevels, ?int $venueId = null, ?int $stageId = null, ?int $roundId = null): array
+	public function forProject(int $projectId, ?array $entryIds, array $viewLevels, ?int $venueId = null, ?int $stageId = null, ?int $roundId = null, bool $finalsOnly = false, ?array $window = null): array
 	{
 		if ($projectId < 1) {
 			throw new \InvalidArgumentException('Programme project is invalid.');
@@ -38,9 +39,11 @@ final class ProgrammeReader
 		$query = $db->getQuery(true)
 			->select([
 				'match.id', 'match.uuid', 'match.project_id', 'match.scheduled_start', 'match.timezone', 'match.duration_minutes', 'match.status_code',
+				'match.match_number', 'match.attendance', 'match.meeting_time', 'project.timezone AS project_timezone',
 				'match.created AS match_created', 'match.modified AS match_modified',
+				'match.included_in_standings',
 				'match.contest_type', 'project.season_id', 'project.sport_type_id', 'project.name AS project_name', 'competition.name AS competition_name', 'season.name AS season_name', 'sport_type.name AS sport_name',
-				'round.id AS round_id', 'round.stage_id', 'stage.name AS stage_name', 'round.name AS round_name', 'venue.id AS venue_id', 'venue.name AS venue_name',
+				'round.id AS round_id', 'round.stage_id', 'stage.name AS stage_name', 'round.name AS round_name', 'venue.id AS venue_id', 'venue.name AS venue_name', 'venue.owner_club_id AS venue_owner_club_id',
 				'result.status_code AS result_status', 'result.created AS result_created', 'result.modified AS result_modified', 'result.finalized_at',
 			])
 			->from($db->quoteName('#__joomleague_project_match', 'match'))
@@ -66,11 +69,21 @@ final class ProgrammeReader
 		if ($roundId !== null) {
 			$query->where('round.id = :roundId')->bind(':roundId', $roundId, ParameterType::INTEGER);
 		}
+		if ($finalsOnly) {
+			$query->where("result.status_code = 'final'")->where('match.included_in_standings = 1');
+		}
+		if ($window !== null) {
+			$utc = new \DateTimeZone('UTC');
+			$windowStart = $window[0]->setTimezone($utc)->format('Y-m-d H:i:s');
+			$windowEnd = $window[1]->setTimezone($utc)->format('Y-m-d H:i:s');
+			$query->where('match.scheduled_start >= :windowStart')->where('match.scheduled_start < :windowEnd')
+				->bind(':windowStart', $windowStart)->bind(':windowEnd', $windowEnd);
+		}
 
 		if ($entryIds !== null) {
 			$query->innerJoin($db->quoteName('#__joomleague_match_participant', 'scope_participant') . ' ON scope_participant.match_id = match.id AND scope_participant.published = 1')
 				->whereIn('scope_participant.project_entry_id', $entryIds, ParameterType::INTEGER)
-				->group('match.id, match.uuid, match.project_id, match.scheduled_start, match.timezone, match.duration_minutes, match.status_code, match.created, match.modified, match.contest_type, project.season_id, project.sport_type_id, project.name, competition.name, season.name, sport_type.name, round.id, round.stage_id, stage.name, round.name, venue.id, venue.name, result.status_code, result.created, result.modified, result.finalized_at');
+				->group('match.id, match.uuid, match.project_id, match.scheduled_start, match.timezone, match.duration_minutes, match.status_code, match.match_number, match.attendance, match.meeting_time, match.created, match.modified, match.included_in_standings, match.contest_type, project.timezone, project.season_id, project.sport_type_id, project.name, competition.name, season.name, sport_type.name, round.id, round.stage_id, stage.name, round.name, venue.id, venue.name, venue.owner_club_id, result.status_code, result.created, result.modified, result.finalized_at');
 		}
 
 		$items = $db->setQuery($query)->loadObjectList();
@@ -83,9 +96,11 @@ final class ProgrammeReader
 			$db->getQuery(true)
 				->select([
 					'participant.id AS participant_id', 'participant.match_id', 'participant.slot_number', 'participant.project_entry_id',
+					'entry.is_favorite',
+					'COALESCE(team.club_id, person.club_id) AS club_id',
 					'COALESCE(NULLIF(entry.display_name, \'\'), team.name, NULLIF(TRIM(CONCAT(person.first_name, \' \', person.last_name)), \'\'), CONCAT(\'ID \', entry.id)) AS display_name',
 					'COALESCE(NULLIF(team.logo, \'\'), NULLIF(team.picture, \'\'), NULLIF(person.picture, \'\')) AS image',
-					'entry.entry_kind', 'team.logo AS team_logo', 'team.picture AS team_picture', 'person.picture AS person_picture', 'club.logo AS club_logo',
+					'entry.entry_kind', 'team.id AS team_id', 'team.logo AS team_logo', 'team.picture AS team_picture', 'person.picture AS person_picture', 'club.logo AS club_logo',
 				])
 				->from($db->quoteName('#__joomleague_match_participant', 'participant'))
 				->innerJoin($db->quoteName('#__joomleague_project_entry', 'entry') . ' ON entry.id = participant.project_entry_id AND entry.published = 1')
@@ -104,7 +119,7 @@ final class ProgrammeReader
 		if ($participantIds !== []) {
 			$scoreRows = $db->setQuery(
 				$db->getQuery(true)
-					->select(['segment.match_id', 'value.participant_id', 'value.numeric_value', 'value.text_value', 'value.result_rank'])
+					->select(['segment.match_id', 'value.participant_id', 'value.numeric_value', 'value.text_value', 'value.result_rank', 'value.status_code'])
 					->from($db->quoteName('#__joomleague_match_score_segment', 'segment'))
 					->innerJoin($db->quoteName('#__joomleague_match_score_value', 'value') . ' ON value.segment_id = segment.id')
 					->innerJoin($db->quoteName('#__joomleague_match_result', 'result') . " ON result.match_id = segment.match_id AND result.status_code = 'final'")
@@ -116,6 +131,8 @@ final class ProgrammeReader
 				$scores[(int) $score->match_id][(int) $score->participant_id] = [
 					'value' => $score->numeric_value !== null ? self::formatNumericScore((string) $score->numeric_value) : $score->text_value,
 					'rank' => $score->result_rank === null ? null : (int) $score->result_rank,
+					'root_value' => $score->numeric_value === null ? null : (string) $score->numeric_value,
+					'status' => (string) ($score->status_code ?? ''),
 				];
 			}
 			$deciderRows = $db->setQuery(
@@ -143,6 +160,9 @@ final class ProgrammeReader
 			$participantsByEvent[(int) $participant->match_id][] = [
 				'participant_id' => (int) $participant->participant_id,
 				'entry_id' => (int) $participant->project_entry_id,
+				'is_favorite' => (int) $participant->is_favorite,
+				'club_id' => (int) $participant->club_id,
+				'team_id' => $participant->team_id === null ? 0 : (int) $participant->team_id,
 				'slot' => (int) $participant->slot_number,
 				'name' => (string) $participant->display_name,
 				'image' => $participant->image === null ? null : (string) $participant->image,
@@ -153,6 +173,8 @@ final class ProgrammeReader
 				'club_logo' => $participant->club_logo,
 				'score' => $scores[(int) $participant->match_id][(int) $participant->participant_id]['value'] ?? null,
 				'rank' => $scores[(int) $participant->match_id][(int) $participant->participant_id]['rank'] ?? null,
+				'root_value' => $scores[(int) $participant->match_id][(int) $participant->participant_id]['root_value'] ?? null,
+				'status' => $scores[(int) $participant->match_id][(int) $participant->participant_id]['status'] ?? '',
 			];
 		}
 
@@ -166,6 +188,10 @@ final class ProgrammeReader
 			'sport_type_id' => (int) $item->sport_type_id,
 			'scheduled_start' => $item->scheduled_start,
 			'timezone' => $item->timezone,
+			'project_timezone' => $item->project_timezone,
+			'match_number' => $item->match_number,
+			'attendance' => $item->attendance === null ? null : (int) $item->attendance,
+			'meeting_time' => self::meetingTime($item->meeting_time ?? null),
 			'duration_minutes' => $item->duration_minutes === null ? null : (int) $item->duration_minutes,
 			'status_code' => (string) $item->status_code,
 			'contest_type' => (string) $item->contest_type,
@@ -179,7 +205,9 @@ final class ProgrammeReader
 			'round_name' => (string) $item->round_name,
 			'venue_name' => $item->venue_name,
 			'venue_id' => $item->venue_id === null ? null : (int) $item->venue_id,
+			'venue_owner_club_id' => $item->venue_owner_club_id === null ? null : (int) $item->venue_owner_club_id,
 			'played' => $item->result_status === 'final',
+			'included_in_standings' => (int) $item->included_in_standings === 1,
 			'participants' => $participantsByEvent[(int) $item->id] ?? [],
 			'decider' => $item->status_code === 'cancelled' ? null : ($deciders[(int) $item->id] ?? null),
 		], $items);
@@ -215,5 +243,13 @@ final class ProgrammeReader
 		$formatted = str_contains($value, '.') ? rtrim(rtrim($value, '0'), '.') : $value;
 
 		return $formatted === '-0' || $formatted === '' ? '0' : $formatted;
+	}
+
+	/** Local wall-clock meeting time as HH:MM, or HH:MM:SS when the stored seconds are not zero. */
+	public static function meetingTime(mixed $value): ?string
+	{
+		$text = trim((string) ($value ?? ''));
+		if (preg_match('/^([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?/', $text, $parts) !== 1) return null;
+		return isset($parts[2]) && $parts[2] !== '00' ? $parts[1] . ':' . $parts[2] : $parts[1];
 	}
 }

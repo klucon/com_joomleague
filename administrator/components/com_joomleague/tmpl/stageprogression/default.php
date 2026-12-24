@@ -11,7 +11,7 @@ $transition = $this->preview['transition'];
 		<?php if (!$this->preview['executable']) : ?>
 			<div class="alert alert-warning"><?php echo Text::_('COM_JOOMLEAGUE_STAGE_PROGRESSION_MANUAL'); ?></div>
 		<?php else : ?>
-			<div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h4 mb-0"><?php echo Text::_('COM_JOOMLEAGUE_STAGE_PROGRESSION_RESOLVED'); ?></h2><span class="badge bg-info text-dark"><?php echo count($this->preview['entries']); ?></span></div>
+			<div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h4 mb-0"><?php echo Text::_('COM_JOOMLEAGUE_STAGE_PROGRESSION_RESOLVED'); ?></h2><span class="badge bg-info"><?php echo count($this->preview['entries']); ?></span></div>
 			<div class="table-responsive"><table class="table table-striped align-middle"><thead><tr><th class="w-1">#</th><th><?php echo Text::_('COM_JOOMLEAGUE_FIELD_NAME_LABEL'); ?></th><th class="text-center"><?php echo Text::_('COM_JOOMLEAGUE_STAGE_PROGRESSION_SOURCE_RANK'); ?></th><th class="text-center"><?php echo Text::_('COM_JOOMLEAGUE_STAGE_PROGRESSION_TARGET_SEED'); ?></th></tr></thead><tbody>
 			<?php foreach ($this->preview['entries'] as $index => $entry) : $targetSeed = $transition->target_seed_start === null ? null : (int) $transition->target_seed_start + $index; ?>
 				<tr><td><?php echo $index + 1; ?></td><th scope="row"><?php echo $this->escape($entry['name']); ?></th><td class="text-center"><?php echo $entry['rank'] ?? Text::_('JNONE'); ?></td><td class="text-center"><?php echo $targetSeed ?? Text::_('JNONE'); ?></td></tr>

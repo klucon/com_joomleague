@@ -10,6 +10,10 @@ use Joomla\CMS\MVC\Controller\AdminController;
 
 final class EntrymembersController extends AdminController
 {
+	use ListScopeRedirect;
+
+	protected const LIST_SCOPE = ['entry_id'];
+
 	protected $text_prefix = 'COM_JOOMLEAGUE_ENTRYMEMBERS';
 
 	public function getModel($name = 'Entrymember', $prefix = 'Administrator', $config = ['ignore_request' => true])

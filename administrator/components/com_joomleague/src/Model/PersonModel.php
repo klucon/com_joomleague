@@ -29,14 +29,27 @@ final class PersonModel extends AdminModel implements CurrentUserInterface
 
 	public function getForm($data = [], $loadData = true): Form|false
 	{
-		return $this->loadForm('com_joomleague.person', 'person', ['control' => 'jform', 'load_data' => $loadData]);
+		$form = $this->loadForm('com_joomleague.person', 'person', ['control' => 'jform', 'load_data' => $loadData]);
+		if ($form && !$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) $form->removeField('contact_email');
+		return $form;
 	}
 
 	protected function loadFormData(): array|object
 	{
 		$data = Factory::getApplication()->getUserState('com_joomleague.edit.person.data', []);
 
-		return $data ?: $this->getItem();
+		$data = $data ?: $this->getItem();
+		if (!$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) {
+			if (is_array($data)) unset($data['contact_email']);
+			else unset($data->contact_email);
+		}
+		return $data;
+	}
+
+	public function save($data): bool
+	{
+		if (!$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) unset($data['contact_email']);
+		return parent::save($data);
 	}
 
 	protected function prepareTable($table): void

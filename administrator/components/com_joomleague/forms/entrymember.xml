@@ -8,6 +8,7 @@
 		</field>
 		<field name="role_code" type="Entrymemberrole" label="COM_JOOMLEAGUE_FIELD_ROLE_LABEL" description="COM_JOOMLEAGUE_FIELD_ENTRYMEMBER_ROLE_DESC" />
 		<field name="shirt_number" type="text" label="COM_JOOMLEAGUE_FIELD_SHIRT_NUMBER_LABEL" description="COM_JOOMLEAGUE_FIELD_ENTRYMEMBER_SHIRT_NUMBER_DESC" maxlength="20" />
+		<field name="picture" type="Joomleaguemedia" label="COM_JOOMLEAGUE_FIELD_ENTRYMEMBER_PICTURE_LABEL" description="COM_JOOMLEAGUE_FIELD_ENTRYMEMBER_PICTURE_DESC" types="images" directory="com_joomleague/persons" />
 		<field name="is_captain" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_FIELD_CAPTAIN_LABEL" description="COM_JOOMLEAGUE_FIELD_ENTRYMEMBER_CAPTAIN_DESC" default="0" filter="integer"><option value="0">JNO</option><option value="1">JYES</option></field>
 	</fieldset>
 	<fieldset name="status" label="COM_JOOMLEAGUE_FIELDSET_MEMBERSHIP_STATUS">
@@ -17,6 +18,24 @@
 			<option value="active">COM_JOOMLEAGUE_LIFECYCLE_ACTIVE</option><option value="inactive">COM_JOOMLEAGUE_LIFECYCLE_INACTIVE</option><option value="injured">COM_JOOMLEAGUE_LIFECYCLE_INJURED</option><option value="suspended">COM_JOOMLEAGUE_LIFECYCLE_SUSPENDED</option><option value="departed">COM_JOOMLEAGUE_LIFECYCLE_DEPARTED</option>
 		</field>
 		<field name="notes" type="textarea" label="COM_JOOMLEAGUE_FIELD_NOTES_LABEL" description="COM_JOOMLEAGUE_FIELD_ENTRYMEMBER_NOTES_DESC" rows="5" filter="safehtml" />
+	</fieldset>
+	<fieldset name="injury" label="COM_JOOMLEAGUE_MEMBER_STATUS_INJURY" addfieldprefix="Joomleague\Component\Joomleague\Administrator\Field">
+		<field name="status_injury" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_MEMBER_STATUS_ACTIVE" default="0" filter="integer"><option value="0">JNO</option><option value="1">JYES</option></field>
+		<field name="injury_start_round_id" type="Entrymemberround" label="COM_JOOMLEAGUE_MEMBER_STATUS_START" filter="uint"><option value="0">JNONE</option></field>
+		<field name="injury_end_round_id" type="Entrymemberround" label="COM_JOOMLEAGUE_MEMBER_STATUS_END" filter="uint"><option value="0">JNONE</option></field>
+		<field name="injury_detail" type="textarea" label="COM_JOOMLEAGUE_MEMBER_STATUS_DETAIL" description="COM_JOOMLEAGUE_MEMBER_STATUS_PRIVACY_DESC" filter="raw" maxlength="8192" />
+	</fieldset>
+	<fieldset name="suspension" label="COM_JOOMLEAGUE_MEMBER_STATUS_SUSPENSION" addfieldprefix="Joomleague\Component\Joomleague\Administrator\Field">
+		<field name="status_suspension" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_MEMBER_STATUS_ACTIVE" default="0" filter="integer"><option value="0">JNO</option><option value="1">JYES</option></field>
+		<field name="suspension_start_round_id" type="Entrymemberround" label="COM_JOOMLEAGUE_MEMBER_STATUS_START" filter="uint"><option value="0">JNONE</option></field>
+		<field name="suspension_end_round_id" type="Entrymemberround" label="COM_JOOMLEAGUE_MEMBER_STATUS_END" filter="uint"><option value="0">JNONE</option></field>
+		<field name="suspension_detail" type="textarea" label="COM_JOOMLEAGUE_MEMBER_STATUS_DETAIL" description="COM_JOOMLEAGUE_MEMBER_STATUS_PRIVACY_DESC" filter="raw" maxlength="8192" />
+	</fieldset>
+	<fieldset name="absence" label="COM_JOOMLEAGUE_MEMBER_STATUS_ABSENCE" addfieldprefix="Joomleague\Component\Joomleague\Administrator\Field">
+		<field name="status_absence" type="radio" layout="joomla.form.field.radio.switcher" label="COM_JOOMLEAGUE_MEMBER_STATUS_ACTIVE" default="0" filter="integer"><option value="0">JNO</option><option value="1">JYES</option></field>
+		<field name="absence_start_round_id" type="Entrymemberround" label="COM_JOOMLEAGUE_MEMBER_STATUS_START" filter="uint"><option value="0">JNONE</option></field>
+		<field name="absence_end_round_id" type="Entrymemberround" label="COM_JOOMLEAGUE_MEMBER_STATUS_END" filter="uint"><option value="0">JNONE</option></field>
+		<field name="absence_detail" type="textarea" label="COM_JOOMLEAGUE_MEMBER_STATUS_DETAIL" description="COM_JOOMLEAGUE_MEMBER_STATUS_PRIVACY_DESC" filter="raw" maxlength="8192" />
 	</fieldset>
 	<fieldset name="publishing" label="JGLOBAL_FIELDSET_PUBLISHING">
 		<field name="published" type="status" label="JSTATUS" description="COM_JOOMLEAGUE_FIELD_PUBLISHED_DESC" default="1" />

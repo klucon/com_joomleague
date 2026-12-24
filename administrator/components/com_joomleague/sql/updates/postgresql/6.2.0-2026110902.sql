@@ -1,0 +1,1 @@
+ALTER TABLE "#__joomleague_match_lineup_member" DROP CONSTRAINT "uq_jl_match_lineup_person", ADD CONSTRAINT "uq_jl_match_lineup_person" UNIQUE ("match_participant_id", "person_id", "member_person_type");

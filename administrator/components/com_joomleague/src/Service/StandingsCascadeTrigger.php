@@ -69,6 +69,12 @@ final class StandingsCascadeTrigger
 	/** @param list<?int> $stageIds */
 	private function triggerContexts(int $projectId, array $stageIds, int $actorId): void
 	{
+		// Group snapshots are repaired lazily, never by copying stage totals.
+		try {
+			$boundProjectId=$projectId;
+			$query=$this->database->getQuery(true)->update('#__joomleague_standing_freshness')->set('is_dirty=1')->where('project_id=:project')->where('group_key>0')->bind(':project',$boundProjectId,\Joomla\Database\ParameterType::INTEGER);
+			$this->database->setQuery($query)->execute();
+		} catch (\Throwable $exception) { Log::add($exception->getMessage(),Log::ERROR,'com_joomleague.standings'); }
 		$reader = new StandingsReader($this->database);
 		$recalculator = new StandingsRecalculator($this->database, $reader);
 		$freshness = new StandingsFreshnessState($this->database);

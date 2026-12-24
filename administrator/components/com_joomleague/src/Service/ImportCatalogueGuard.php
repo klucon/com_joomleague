@@ -42,7 +42,31 @@ final class ImportCatalogueGuard
 		if (isset($row['id'], $row['uuid']) && (string) $row['uuid'] !== (string) $current['uuid']) $this->conflict($table, $row);
 		$ownership = $table === '#__joomleague_sport_type' ? ['profile_version_id'] : ['sport_type_id', 'person_type', 'role_domain'];
 		foreach ($ownership as $key) if (array_key_exists($key, $row) && $this->value($row[$key]) !== $this->value($current[$key] ?? null)) $this->conflict($table, $row);
+		if ($table === '#__joomleague_event_type' && ($row['source'] ?? null) === 'local') {
+			$this->compatibleLocalEvent($row, $current);
+		}
 		return true;
+	}
+
+	/** A natural-key repeat must not silently discard changed event semantics. */
+	private function compatibleLocalEvent(array $row, array $current): void
+	{
+		$fields = ['source', 'name', 'name_key', 'person_type', 'timeline', 'direction', 'affects_score',
+			'requires_second_person', 'leads_to_suspension', 'system_event', 'score_target', 'source_checksum', 'metadata_json'];
+		foreach ($fields as $key) {
+			if (!array_key_exists($key, $row) || $this->value($row[$key]) !== $this->value($current[$key] ?? null)) {
+				$this->conflict('#__joomleague_event_type', $row);
+			}
+		}
+		// MySQL/PostgreSQL may return a DECIMAL with different trailing zeroes.
+		$decimal = static function (mixed $value): ?string {
+			if ($value === null) return null;
+			if ((!is_string($value) && !is_int($value)) || preg_match('/^-?[0-9]{1,8}(?:\.[0-9]{1,4})?$/D', (string) $value) !== 1) throw new \InvalidArgumentException('Invalid event score delta.');
+			$text = (string) $value;
+			if (str_contains($text, '.')) $text = rtrim(rtrim($text, '0'), '.');
+			return $text === '-0' ? '0' : $text;
+		};
+		if (!array_key_exists('score_delta', $row) || $decimal($row['score_delta']) !== $decimal($current['score_delta'] ?? null)) $this->conflict('#__joomleague_event_type', $row);
 	}
 
 	public static function protects(string $table): bool

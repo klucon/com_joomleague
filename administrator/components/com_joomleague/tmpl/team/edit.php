@@ -35,6 +35,7 @@ $description = $this->form->getField('description');
 		<?php echo HTMLHelper::_('uitab.addTab', 'teamTabs', 'description', Text::_('JGLOBAL_DESCRIPTION')); ?>
 		<div class="row"><div class="col-12">
 			<fieldset class="options-form"><div class="mb-2"><?php echo $description->label; ?></div><div><?php echo $description->input; ?></div></fieldset>
+			<fieldset class="options-form"><?php echo $this->form->renderField('notes'); ?></fieldset>
 		</div></div>
 		<?php echo HTMLHelper::_('uitab.endTab'); ?>
 

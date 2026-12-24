@@ -83,7 +83,7 @@ if (!isset($programme['error'])) {
 								<?php if ($config['show_venue_link'] && $item['venue_id']) : ?><a class="text-body-secondary" href="<?php echo Route::_('index.php?option=com_joomleague&view=venue&venue_id=' . (int) $item['venue_id']); ?>"><span class="icon-location" aria-hidden="true"></span> <?php echo htmlspecialchars((string) $item['venue_name'], ENT_QUOTES, 'UTF-8'); ?></a><?php else : ?><span><span class="icon-location" aria-hidden="true"></span> <?php echo htmlspecialchars((string) $item['venue_name'], ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
 							<?php endif; ?>
 						</div>
-						<?php if ($programme['show_detail']) : ?><a class="btn btn-sm btn-outline-primary mt-2" href="<?php echo Route::_('index.php?option=com_joomleague&view=eventreport&event_id=' . (int) $item['id']); ?>"><?php echo Text::_('MOD_JOOMLEAGUE_PROGRAM_EVENT_DETAIL'); ?></a><?php endif; ?>
+						<?php if (($item['show_detail'] ?? $programme['show_detail'])) : ?><a class="btn btn-sm btn-outline-primary mt-2" href="<?php echo Route::_('index.php?option=com_joomleague&view=eventreport&event_id=' . (int) $item['id']); ?>"><?php echo Text::_('MOD_JOOMLEAGUE_PROGRAM_EVENT_DETAIL'); ?></a><?php endif; ?>
 					</article>
 					<?php if ($config['orientation'] === 'horizontal') : ?></div><?php endif; ?>
 				<?php endforeach; ?>

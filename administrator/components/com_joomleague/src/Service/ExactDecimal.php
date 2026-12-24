@@ -87,7 +87,7 @@ final class ExactDecimal
 
 	private static function formatInput(string $value): string
 	{
-		$value = rtrim(rtrim($value, '0'), '.');
+		if (str_contains($value, '.')) $value = rtrim(rtrim($value, '0'), '.');
 		return $value === '-0' || $value === '' ? '0' : $value;
 	}
 

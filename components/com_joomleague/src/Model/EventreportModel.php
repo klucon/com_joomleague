@@ -32,8 +32,8 @@ class EventreportModel extends BaseDatabaseModel
 			$db->getQuery(true)
 				->select([
 					'match.id', 'match.match_number', 'match.contest_type', 'match.scheduled_start',
-					'match.timezone', 'match.duration_minutes', 'match.attendance', 'match.status_code',
-					'match.description', 'project.id AS project_id', 'project.name AS project_name', 'project.sport_type_id',
+					'match.timezone', 'match.duration_minutes', 'match.attendance', 'match.meeting_time', 'match.status_code',
+					'match.description', 'project.id AS project_id', 'project.name AS project_name', 'project.sport_type_id', 'project.timezone AS project_timezone',
 					'profile_version.payload_json AS profile_payload_json',
 					'stage.name AS stage_name', 'round.name AS round_name',
 					'venue.id AS venue_id', 'venue.name AS venue_name',
@@ -76,11 +76,13 @@ class EventreportModel extends BaseDatabaseModel
 					'participant.id', 'participant.slot_number', 'participant.role_code',
 					'participant.participation_status', 'participant.result_status', 'participant.result_rank',
 					'entry.id AS entry_id', 'entry.display_name', 'entry.team_id', 'entry.person_id',
-					'team.name AS team_name', 'person.first_name', 'person.last_name',
+					'entry.is_favorite', 'COALESCE(team.club_id, person.club_id) AS club_id',
+					'team.name AS team_name', 'club.logo_big AS report_club_mark', 'person.first_name', 'person.last_name',
 				])
 				->from($db->quoteName('#__joomleague_match_participant', 'participant'))
 				->innerJoin($db->quoteName('#__joomleague_project_entry', 'entry') . ' ON entry.id = participant.project_entry_id AND entry.published = 1')
 				->leftJoin($db->quoteName('#__joomleague_team', 'team') . ' ON team.id = entry.team_id AND team.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'team'))
+				->leftJoin($db->quoteName('#__joomleague_club', 'club') . ' ON club.id = team.club_id AND club.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'club'))
 				->leftJoin($db->quoteName('#__joomleague_person', 'person') . ' ON person.id = entry.person_id AND person.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'person'))
 				->where('participant.match_id = :eventId')
 				->where('participant.published = 1')
@@ -96,6 +98,21 @@ class EventreportModel extends BaseDatabaseModel
 
 		$segments = [];
 		$valuesBySegment = [];
+		$observedScores = [];
+		if (($item->result_status === 'final' || $item->result_status === null) && $item->status_code !== 'cancelled') {
+			$visibleParticipantIds = array_map(static fn (object $participant): int => (int) $participant->id, $participants);
+			if ($visibleParticipantIds !== []) {
+				$query = $db->getQuery(true)
+					->select(['period_number', 'participant_id', 'score_basis', 'numeric_value'])
+					->from('#__joomleague_match_score_observation')
+					->where('match_id = :observationMatch')->bind(':observationMatch', $matchId, ParameterType::INTEGER)
+					->whereIn('participant_id', $visibleParticipantIds, ParameterType::INTEGER)
+					->order('period_number ASC, participant_id ASC');
+				foreach ($db->setQuery($query)->loadObjectList() as $observation) {
+					$observedScores[(int) $observation->period_number][(int) $observation->participant_id] = $observation;
+				}
+			}
+		}
 		if ($item->result_status === 'final') {
 			$segmentLabels = [];
 			foreach (is_array($profile) ? ($profile['match']['score']['segment_types'] ?? []) : [] as $segmentType) {
@@ -158,8 +175,13 @@ class EventreportModel extends BaseDatabaseModel
 		}
 		$events = $db->setQuery(
 			$db->getQuery(true)
-				->select(['event.event_name_key', 'event.primary_name_snapshot', 'event.secondary_name_snapshot', 'event.clock_value', 'event.clock_unit', 'event.numeric_value', 'event.text_value', 'event.notes'])
+				->select(['event.event_code', 'event.match_participant_id', 'event.phase_code', 'event.phase_sequence', 'event.event_name_key', 'event.primary_name_snapshot', 'event.secondary_name_snapshot', 'event.clock_value', 'event.clock_unit', 'event.numeric_value', 'event.text_value', 'event.notes'])
+				->select(['event_primary.id AS primary_public_person_id', 'event_secondary.id AS secondary_public_person_id',
+					'event_primary.first_name AS primary_first_name', 'event_primary.last_name AS primary_last_name', 'event_primary.nickname AS primary_nickname',
+					'event_secondary.first_name AS secondary_first_name', 'event_secondary.last_name AS secondary_last_name', 'event_secondary.nickname AS secondary_nickname'])
 				->from($db->quoteName('#__joomleague_match_event', 'event'))
+				->leftJoin($db->quoteName('#__joomleague_person', 'event_primary') . ' ON event_primary.id = event.primary_person_id AND event_primary.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'event_primary'))
+				->leftJoin($db->quoteName('#__joomleague_person', 'event_secondary') . ' ON event_secondary.id = event.secondary_person_id AND event_secondary.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'event_secondary'))
 				->where('event.match_id = :eventId')->where('event.published = 1')
 				->bind(':eventId', $matchId, ParameterType::INTEGER)
 				->order([
@@ -170,34 +192,16 @@ class EventreportModel extends BaseDatabaseModel
 				])
 		)->loadObjectList();
 
-		$officials = $db->setQuery(
-			$db->getQuery(true)
-				->select(['role.id', 'role.actor_kind', 'role.person_id', 'role.team_id', 'role.role_code', 'role.role_domain', 'role.delegation_status', 'role.display_name_snapshot', 'role.notes'])
-				->from($db->quoteName('#__joomleague_match_actor_role', 'role'))
-				->where('role.match_id = :eventId')->where('role.published = 1')
-				->bind(':eventId', $matchId, ParameterType::INTEGER)
-				->order('role.ordering ASC, role.id ASC')
-		)->loadObjectList();
-		$roleLabels = [];
-		$profile = json_decode((string) $item->profile_payload_json, true);
-		foreach (is_array($profile) ? ($profile['positions'] ?? []) : [] as $position) {
-			if (is_array($position) && is_string($position['code'] ?? null) && is_string($position['name_key'] ?? null)) $roleLabels[$position['code']] = $position['name_key'];
-		}
-		$assignmentsById = []; $effective = [];
-		foreach ($officials as $official) { $assignmentsById[(int) $official->id] = $official; $effective[$official->role_code] ??= (int) $official->id; }
+		$roleLabels = \Joomleague\Component\Joomleague\Site\Service\MatchOfficials::roleLabels((string) $item->profile_payload_json);
+		$officials = (new \Joomleague\Component\Joomleague\Site\Service\MatchOfficials($db))->forMatches([$matchId], $roleLabels)[$matchId] ?? [];
 		$roleChanges = $db->setQuery($db->getQuery(true)->select(['role_code', 'incoming_match_actor_role_id', 'sequence_number', 'reason_code'])->from($db->quoteName('#__joomleague_match_actor_role_change'))->where('match_id = :eventId')->bind(':eventId', $matchId, ParameterType::INTEGER)->order('sequence_number ASC, id ASC'))->loadObjectList();
-		foreach ($roleChanges as $change) $effective[(string) $change->role_code] = (int) $change->incoming_match_actor_role_id;
-		$officials = [];
-		foreach ($effective as $roleCode => $assignmentId) {
-			if (!isset($assignmentsById[$assignmentId])) continue;
-			$official = clone $assignmentsById[$assignmentId]; $official->role_code = $roleCode; $official->role_name_key = $roleLabels[$roleCode] ?? null; $officials[] = $official;
-		}
 
 		$lineup = $db->setQuery(
 			$db->getQuery(true)
 				->select([
 					'member.id', 'member.match_participant_id', 'member.member_person_type', 'member.role_code', 'member.shirt_number',
-					'member.lineup_status', 'member.is_captain', 'member.ordering', 'person.id AS person_id', 'person.first_name', 'person.last_name',
+					'member.lineup_status', 'member.is_captain', 'member.ordering', 'person.id AS person_id', 'person.first_name', 'person.last_name', 'person.nickname',
+					'person.picture AS report_picture',
 					'position.name AS role_name', 'position.name_key AS role_name_key', 'position.lineup_group', 'position.ordering AS position_ordering',
 				])
 				->from($db->quoteName('#__joomleague_match_lineup_member', 'member'))
@@ -243,16 +247,19 @@ class EventreportModel extends BaseDatabaseModel
 			$db->getQuery(true)
 				->select([
 					'lineup_change.match_participant_id', 'lineup_change.change_type', 'lineup_change.sequence_number', 'lineup_change.phase_code',
+					'outgoing_person.id AS outgoing_public_id', 'incoming_person.id AS incoming_public_id',
 					'lineup_change.phase_sequence', 'lineup_change.clock_value', 'lineup_change.clock_unit', 'lineup_change.notes',
 					'outgoing_person.first_name AS outgoing_first_name', 'outgoing_person.last_name AS outgoing_last_name',
 					'incoming_person.first_name AS incoming_first_name', 'incoming_person.last_name AS incoming_last_name',
+					'outgoing_person.nickname AS outgoing_nickname', 'incoming_person.nickname AS incoming_nickname',
 				])
 				->from($db->quoteName('#__joomleague_match_lineup_change', 'lineup_change'))
-				->innerJoin($db->quoteName('#__joomleague_match_lineup_member', 'outgoing') . ' ON outgoing.id = lineup_change.outgoing_lineup_member_id')
+				->innerJoin($db->quoteName('#__joomleague_match_lineup_member', 'outgoing') . ' ON outgoing.id = lineup_change.outgoing_lineup_member_id AND outgoing.published = 1')
 				->innerJoin($db->quoteName('#__joomleague_person', 'outgoing_person') . ' ON outgoing_person.id = outgoing.person_id AND outgoing_person.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'outgoing_person'))
-				->innerJoin($db->quoteName('#__joomleague_match_lineup_member', 'incoming') . ' ON incoming.id = lineup_change.incoming_lineup_member_id')
-				->innerJoin($db->quoteName('#__joomleague_person', 'incoming_person') . ' ON incoming_person.id = incoming.person_id AND incoming_person.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'incoming_person'))
+				->leftJoin($db->quoteName('#__joomleague_match_lineup_member', 'incoming') . ' ON incoming.id = lineup_change.incoming_lineup_member_id AND incoming.published = 1')
+				->leftJoin($db->quoteName('#__joomleague_person', 'incoming_person') . ' ON incoming_person.id = incoming.person_id AND incoming_person.published = 1 AND ' . \Joomleague\Component\Joomleague\Site\Service\PublicAccess::condition($db, 'incoming_person'))
 				->where('lineup_change.match_id = :eventId')
+				->where("(lineup_change.change_type = 'departure' OR incoming_person.id IS NOT NULL)")
 				->bind(':eventId', $matchId, ParameterType::INTEGER)
 				->order('lineup_change.match_participant_id ASC, lineup_change.sequence_number ASC, lineup_change.id ASC')
 		)->loadObjectList();
@@ -301,6 +308,6 @@ class EventreportModel extends BaseDatabaseModel
 		$caromPlayers = ($profile['code'] ?? '') === 'carom'
 			? (new \Joomleague\Component\Joomleague\Administrator\Service\CaromEncounterSummary())->players($segments, $valuesBySegment, $encounterMembers)
 			: [];
-		return compact('item', 'participants', 'segments', 'valuesBySegment', 'events', 'officials', 'roleChanges', 'lineup', 'substitutions', 'statistics', 'navigation', 'encounterMembers', 'isTeamEncounter', 'caromSummary', 'caromPlayers');
+		return compact('item', 'participants', 'segments', 'valuesBySegment', 'observedScores', 'events', 'officials', 'roleChanges', 'lineup', 'substitutions', 'statistics', 'navigation', 'encounterMembers', 'isTeamEncounter', 'caromSummary', 'caromPlayers');
 	}
 }

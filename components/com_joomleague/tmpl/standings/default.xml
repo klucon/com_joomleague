@@ -44,10 +44,11 @@
 			<field
 				name="highlight_style"
 				type="list"
-				default="row"
+				default=""
 				label="COM_JOOMLEAGUE_STANDINGS_PARAMS_HIGHLIGHT_STYLE_LABEL"
 				description="COM_JOOMLEAGUE_STANDINGS_PARAMS_HIGHLIGHT_STYLE_DESC"
 			>
+				<option value="">JGLOBAL_USE_GLOBAL</option>
 				<option value="row">COM_JOOMLEAGUE_STANDINGS_PARAMS_HIGHLIGHT_STYLE_ROW</option>
 				<option value="text">COM_JOOMLEAGUE_STANDINGS_PARAMS_HIGHLIGHT_STYLE_TEXT</option>
 				<option value="none">COM_JOOMLEAGUE_STANDINGS_PARAMS_HIGHLIGHT_STYLE_NONE</option>

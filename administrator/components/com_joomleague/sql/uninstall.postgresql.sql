@@ -1,1 +1,2 @@
 -- JoomLeague data is intentionally preserved during uninstallation.
+-- This includes project_group, group_entry and historical standings group_key values.

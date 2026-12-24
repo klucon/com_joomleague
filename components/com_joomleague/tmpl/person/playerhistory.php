@@ -5,11 +5,14 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Router\Route;
 use Joomleague\Component\Joomleague\Domain\Service\DecimalDisplayFormatter;
+use Joomleague\Component\Joomleague\Site\Service\PlayerHistoryMetricDisplay;
 $playerHistory = $data['player_history'];
+$personShow ??= static fn(string $key): bool => true;
 $escapePlayer = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $numberPlayer = static fn(mixed $value): string => DecimalDisplayFormatter::format((string) $value);
 $personUrl = static fn(int $project, int $start = 0): string => Route::_('index.php?option=com_joomleague&view=person&person_id=' . (int) $person->id . '&player_project_id=' . $project . '&player_limit=' . $playerHistory['limit'] . '&player_limitstart=' . $start) . '#player-statistics-title';
 ?>
+<?php if ($personShow('person_show_games')) : ?>
 <section class="jl-player-history mb-4" aria-labelledby="player-games-title">
 <h2 id="player-games-title" class="h4"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_GAMES_TITLE'); ?></h2>
 <form method="get" action="<?php echo Route::_('index.php'); ?>" class="row g-2 align-items-end mb-3">
@@ -27,7 +30,10 @@ $personUrl = static fn(int $project, int $start = 0): string => Route::_('index.
 <td><?php echo $escapePlayer($game['project_name']); ?><div class="small text-body-secondary"><?php echo $escapePlayer($game['season_name']); ?></div></td>
 <?php foreach (['started','in','out'] as $metric) : ?><td class="text-end"><?php echo (int) $game['participation'][$metric]; ?></td><?php endforeach; ?>
 <td class="text-end"><?php echo $game['participation']['minutes'] !== null ? $numberPlayer($game['participation']['minutes']) : '—'; ?><?php if ($game['participation']['timing_warning']) : ?> <span class="icon-warning text-warning" title="<?php echo Text::_('COM_JOOMLEAGUE_PERSON_GAMES_LEGACY_TIME'); ?>" role="img" aria-label="<?php echo Text::_('COM_JOOMLEAGUE_PERSON_GAMES_LEGACY_TIME'); ?>"></span><?php endif; ?></td>
-<td><?php $hasMetric = false; foreach ($game['values'] as $code => $value) : if ((float) $value === 0.0) continue; $hasMetric = true; ?><div><?php echo $escapePlayer(Text::_($playerHistory['profiles'][$game['profile_code']]['columns'][$code]['name_key'])); ?>: <strong><?php echo $numberPlayer($value); ?></strong></div><?php endforeach; ?><?php if (!$hasMetric) : ?>—<?php endif; ?></td></tr>
+<td><?php
+$showZero = ($this->overallByProject[(int) $game['project_id']]['show_zero_history_statistics'] ?? false) === true;
+$metrics = PlayerHistoryMetricDisplay::visibleValues($game['values'], $showZero);
+foreach ($metrics as $code => $value) : ?><div><?php echo $escapePlayer(Text::_($playerHistory['profiles'][$game['profile_code']]['columns'][$code]['name_key'])); ?>: <strong><?php echo $escapePlayer($value); ?></strong></div><?php endforeach; ?><?php if ($metrics === []) : ?>—<?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <?php endif; ?>
@@ -36,6 +42,8 @@ $personUrl = static fn(int $project, int $start = 0): string => Route::_('index.
 <p class="small text-body-secondary"><?php echo Text::sprintf('COM_JOOMLEAGUE_PERSON_GAMES_RANGE', $playerHistory['start'] + 1, min($playerHistory['total'], $playerHistory['start'] + $playerHistory['limit']), $playerHistory['total']); ?></p>
 <?php endif; ?>
 </section>
+<?php endif; ?>
+<?php if ($personShow('person_show_statistics')) : ?>
 <section class="jl-player-statistics mb-4" aria-labelledby="player-statistics-title">
 <h2 id="player-statistics-title" class="h4"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_STATS_TITLE'); ?></h2>
 <?php foreach ($playerHistory['profiles'] as $profileCode => $profileStats) : ?>
@@ -54,3 +62,4 @@ $personUrl = static fn(int $project, int $start = 0): string => Route::_('index.
 <?php endforeach; ?>
 <p class="small text-body-secondary"><?php echo Text::_('COM_JOOMLEAGUE_PERSON_STATS_UNKNOWN'); ?></p>
 </section>
+<?php endif; ?>

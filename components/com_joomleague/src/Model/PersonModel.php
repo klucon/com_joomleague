@@ -28,6 +28,7 @@ final class PersonModel extends BaseDatabaseModel
 	{
 		$input = Factory::getApplication()->getInput();
 		$this->setState('person_id', $input->getInt('person_id', 0));
+		$this->setState('template_project_id', $input->getInt('project_id', 0));
 		$this->setState('filter.project_id', $input->getInt('filter_project_id', 0));
 		$this->setState('filter.role_code', $input->getCmd('filter_role_code', ''));
 		$this->setState('filter.opponent_club_id', $input->getInt('filter_opponent_club_id', 0));
@@ -69,6 +70,21 @@ final class PersonModel extends BaseDatabaseModel
 		if (!$person) {
 			return ['error' => 'COM_JOOMLEAGUE_PERSON_UNAVAILABLE'];
 		}
+
+		$disclosure = ComponentHelper::getParams('com_joomleague');
+		[$birthMode, $height, $weight] = \Joomleague\Component\Joomleague\Site\Service\PersonDisclosure::restrict(
+			$disclosure->get('public_person_birth_mode', 'full'),
+			$disclosure->get('public_person_height', 1),
+			$disclosure->get('public_person_weight', 1),
+			(new \Joomleague\Component\Joomleague\Site\Service\ProjectTemplateProvider($db))->forPerson((int) $personId)
+		);
+		$person = \Joomleague\Component\Joomleague\Site\Service\PersonDisclosure::apply(
+			$person,
+			$birthMode,
+			$height,
+			$weight,
+			new \DateTimeImmutable(Factory::getDate('now', (string) Factory::getApplication()->get('offset', 'UTC'))->format('Y-m-d', true), new \DateTimeZone('UTC'))
+		);
 
 		$today = Factory::getDate()->format('Y-m-d');
 		$memberships = $db->setQuery(
@@ -280,7 +296,11 @@ final class PersonModel extends BaseDatabaseModel
 		usort($roleBreakdown, static fn (array $left, array $right): int => $right['count'] <=> $left['count'] ?: strnatcasecmp($left['role_code'], $right['role_code']));
 		sort($careerDates, SORT_STRING);
 
+		$page = (new \Joomleague\Component\Joomleague\Site\Service\PersonPagePresentation($db))->forPerson((int) $person->id, (int) $this->getState('template_project_id'),
+			(string) ComponentHelper::getParams('com_joomleague')->get('public_roster_status_mode', 'hidden'));
+
 		return [
+			'page' => $page,
 			'person' => $person,
 			'player_history' => $this->playerHistory($db, (int) $person->id),
 			'carom' => $this->caromHistory($db, (int) $person->id),

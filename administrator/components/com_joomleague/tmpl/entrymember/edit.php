@@ -23,6 +23,9 @@ $this->getDocument()->addScriptOptions('com_joomleague.entrymember', [
 		<?php echo HTMLHelper::_('uitab.addTab', 'entrymemberTabs', 'details', Text::_('COM_JOOMLEAGUE_FIELDSET_DETAILS')); ?><div class="row"><div class="col-12"><fieldset class="options-form"><legend><?php echo Text::_('COM_JOOMLEAGUE_FIELDSET_DETAILS'); ?></legend><?php echo $this->form->renderFieldset('details'); ?></fieldset></div></div><?php echo HTMLHelper::_('uitab.endTab'); ?>
 		<?php echo HTMLHelper::_('uitab.addTab', 'entrymemberTabs', 'status', Text::_('COM_JOOMLEAGUE_FIELDSET_MEMBERSHIP_STATUS')); ?><div class="row"><div class="col-12"><fieldset class="options-form"><legend><?php echo Text::_('COM_JOOMLEAGUE_FIELDSET_MEMBERSHIP_STATUS'); ?></legend><?php echo $this->form->renderFieldset('status'); ?></fieldset></div></div><?php echo HTMLHelper::_('uitab.endTab'); ?>
 		<?php echo HTMLHelper::_('uitab.addTab', 'entrymemberTabs', 'publishing', Text::_('JGLOBAL_FIELDSET_PUBLISHING')); ?><div class="row"><div class="col-12"><fieldset class="options-form"><legend><?php echo Text::_('JGLOBAL_FIELDSET_PUBLISHING'); ?></legend><?php echo $this->form->renderFieldset('publishing'); ?></fieldset></div></div><?php echo HTMLHelper::_('uitab.endTab'); ?>
+		<?php echo HTMLHelper::_('uitab.addTab', 'entrymemberTabs', 'availability', Text::_('COM_JOOMLEAGUE_MEMBER_STATUSES')); ?>
+		<?php foreach (['injury','suspension','absence'] as $kind) : ?><fieldset class="options-form"><legend><?php echo Text::_('COM_JOOMLEAGUE_MEMBER_STATUS_' . strtoupper($kind)); ?></legend><?php echo $this->form->renderFieldset($kind); ?></fieldset><?php endforeach; ?>
+		<?php echo HTMLHelper::_('uitab.endTab'); ?>
 		<?php echo HTMLHelper::_('uitab.endTabSet'); ?>
 	</div>
 	<input type="hidden" name="task" value=""><input type="hidden" name="entry_id" value="<?php echo $entryId; ?>"><?php echo HTMLHelper::_('form.token'); ?>

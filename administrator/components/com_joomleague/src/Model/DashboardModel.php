@@ -51,6 +51,12 @@ final class DashboardModel extends BaseDatabaseModel
 	}
 
 	/** @return array<string,int> */
+	/** Open tasks left by a migration (Data Migration -> Migration archive). */
+	public function getOpenMigrationTasks(): int
+	{
+		return (new MigrationarchiveModel(['dbo' => $this->getDatabase()]))->getIssueCounts()['open'];
+	}
+
 	public function getOverview(): array
 	{
 		return [

@@ -18,6 +18,15 @@ final class RuntimeDataResetter
 	public const CONFIRMATION = 'REMOVE AND CLEAN DEMO DATA';
 
 	private const TABLES = [
+		'#__joomleague_bracket_match',
+		'#__joomleague_bracket_node',
+		'#__joomleague_project_bracket',
+		'#__joomleague_prediction_result',
+		'#__joomleague_prediction_admin',
+		'#__joomleague_prediction_template',
+		'#__joomleague_prediction_project',
+		'#__joomleague_prediction_member',
+		'#__joomleague_prediction_game',
 		'#__joomleague_standing_freshness',
 		'#__joomleague_standing_current',
 		'#__joomleague_standing_snapshot_row',
@@ -34,16 +43,20 @@ final class RuntimeDataResetter
 		'#__joomleague_match_encounter_revision',
 		'#__joomleague_match_lineup_member',
 		'#__joomleague_match_score_value',
+		'#__joomleague_match_score_observation',
 		'#__joomleague_match_score_segment',
 		'#__joomleague_match_result',
 		'#__joomleague_schedule_generation_match',
 		'#__joomleague_schedule_generation',
 		'#__joomleague_match_participant',
 		'#__joomleague_project_match',
+		'#__joomleague_group_entry',
+		'#__joomleague_project_group',
 		'#__joomleague_stage_entry',
 		'#__joomleague_stage_transition_assignment',
 		'#__joomleague_stage_transition_run',
 		'#__joomleague_stage_transition',
+		'#__joomleague_entry_member_status',
 		'#__joomleague_project_round',
 		'#__joomleague_position_event_type',
 		'#__joomleague_position_statistic',
@@ -59,6 +72,8 @@ final class RuntimeDataResetter
 		'#__joomleague_event_type',
 		'#__joomleague_statistic',
 		'#__joomleague_sport_position',
+		'#__joomleague_project_favorite_team',
+		'#__joomleague_project_legacy_template',
 		'#__joomleague_project',
 		'#__joomleague_organization_media_history',
 		'#__joomleague_organization_name_history',
@@ -178,9 +193,21 @@ final class RuntimeDataResetter
 		Access::clearStatics();
 	}
 
+	/** True when no runtime table holds a row (a fresh installation or one reset with reset()). */
+	public function isEmpty(): bool
+	{
+		$installed = $this->database->getTableList();
+		foreach (self::TABLES as $table) {
+			if (!in_array($this->database->replacePrefix($table), $installed, true)) continue;
+			$query = $this->database->getQuery(true)->select('1')->from($this->database->quoteName($table));
+			if ($this->database->setQuery($query, 0, 1)->loadResult() !== null) return false;
+		}
+		return true;
+	}
+
 	public function hasRuntimeData(): bool
 	{
-		foreach (['#__joomleague_project', '#__joomleague_sport_type', '#__joomleague_migration_batch'] as $table) {
+		foreach (['#__joomleague_project', '#__joomleague_sport_type', '#__joomleague_migration_batch', '#__joomleague_prediction_game'] as $table) {
 			$count = (int) $this->database->setQuery(
 				$this->database->getQuery(true)->select('COUNT(*)')->from($this->database->quoteName($table))
 			)->loadResult();

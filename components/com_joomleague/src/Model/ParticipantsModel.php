@@ -66,6 +66,9 @@ final class ParticipantsModel extends BaseDatabaseModel
 			->select([
 				'entry.id', 'entry.entry_kind', 'entry.entry_code', 'entry.seed_number', 'entry.bib_number',
 				$db->quoteName('team.logo', 'team_logo'), $db->quoteName('team.picture', 'team_picture'),
+				'team.id AS team_id', 'team.name AS team_name', 'team.website AS team_website', 'entry.picture AS entry_picture',
+				'club.website AS club_website', 'club.logo_middle AS club_mark', 'club.logo_small AS club_small',
+				'club.metadata_json AS club_metadata',
 				$db->quoteName('club.logo', 'club_logo'),
 				$db->quoteName('person.picture', 'person_picture'), $db->quoteName('club.id', 'club_id'), $db->quoteName('club.name', 'club_name'),
 				'COALESCE(NULLIF(' . $db->quoteName('entry.display_name') . ", ''), "
@@ -84,6 +87,11 @@ final class ParticipantsModel extends BaseDatabaseModel
 			->bind(':projectId', $projectId, ParameterType::INTEGER)
 			->order('entry.ordering ASC, CASE WHEN entry.seed_number IS NULL THEN 1 ELSE 0 END ASC, entry.seed_number ASC, entry.id ASC');
 
-		return ['project' => $project, 'participants' => $db->setQuery($query)->loadObjectList()];
+		$participants = $db->setQuery($query)->loadObjectList();
+		foreach ($participants as $entry) {
+			$entry->postal_address = \Joomleague\Component\Joomleague\Site\Service\DirectoryPresentation::address($entry->club_metadata);
+			unset($entry->club_metadata);
+		}
+		return ['project' => $project, 'participants' => $participants];
 	}
 }

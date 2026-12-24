@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <extension type="module" client="site" method="upgrade">
- <name>mod_joomleague_birthdays</name><author>Ondřej Klučka (https://joomleague.eu)</author><creationDate>2026-09</creationDate><copyright>(C) 2026 Ondřej Klučka.</copyright><license>GNU General Public License version 2 or later; see LICENSE.txt</license><version>6.2.0-rc2</version><description>MOD_JOOMLEAGUE_BIRTHDAYS_XML_DESCRIPTION</description><namespace path="src">Joomleague\Module\Birthdays</namespace>
+ <name>mod_joomleague_birthdays</name><author>Ondřej Klučka (https://joomleague.eu)</author><creationDate>2026-09</creationDate><copyright>(C) 2026 Ondřej Klučka.</copyright><license>GNU General Public License version 2 or later; see LICENSE.txt</license><version>6.2.0-rc3</version><description>MOD_JOOMLEAGUE_BIRTHDAYS_XML_DESCRIPTION</description><namespace path="src">Joomleague\Module\Birthdays</namespace>
  <files><folder module="mod_joomleague_birthdays">services</folder><folder>src</folder><folder>tmpl</folder></files><languages><language tag="en-GB">language/en-GB/mod_joomleague_birthdays.ini</language><language tag="en-GB">language/en-GB/mod_joomleague_birthdays.sys.ini</language></languages>
  <config><fields name="params">
   <fieldset name="basic" label="MOD_JOOMLEAGUE_BIRTHDAYS_FIELDSET_SOURCE">

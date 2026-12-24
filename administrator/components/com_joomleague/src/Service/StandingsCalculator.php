@@ -42,6 +42,8 @@ final class StandingsCalculator
 			$rows[$id] = ['id' => $id, 'name' => trim($entry['name']), 'rank' => 0, 'metrics' => $initial, '_ratios' => []];
 		}
 		$eligibleStatuses = array_fill_keys($contract['included_result_statuses'], true);
+		$needsOpponentAward = $contract['mode'] === 'head_to_head' && array_filter($metricDefinitions,
+			static fn (array $definition): bool => $definition['operation'] === 'sum_awards' && ($definition['perspective'] ?? 'own') === 'opponent') !== [];
 		foreach ($matches as $match) {
 			if (!isset($eligibleStatuses[$match['status'] ?? '']) || !is_array($match['participants'] ?? null)) continue;
 			$allParticipants = [];
@@ -49,28 +51,54 @@ final class StandingsCalculator
 				$id = (int) ($participant['entry_id'] ?? 0);
 				if ($id > 0) $allParticipants[$id] = $this->participant($participant);
 			}
+			$contributions = [];
+			if (array_key_exists('standings_contributions', $match)) {
+				if ($contract['mode'] !== 'head_to_head' || count($match['participants']) !== 2 || count($allParticipants) !== 2) {
+					throw new \InvalidArgumentException('Explicit standings contributions require two distinct participants.');
+				}
+				$contributions = $this->contributions($match['standings_contributions'], $allParticipants);
+				foreach ($contributions as $id => $contribution) $allParticipants[$id]['root_value'] = $contribution['score'];
+			}
 			$participants = array_intersect_key($allParticipants, $rows);
 			if ($participants === []) continue;
 			if ($contract['mode'] === 'head_to_head' && count($allParticipants) !== 2) throw new \UnexpectedValueException('Head-to-head standings require two participants per match.');
-			$outcomes = $contract['mode'] === 'head_to_head' ? $this->outcomes($allParticipants, $contract['outcome_source'] ?? 'root_numeric') : [];
+			$outcomes = $contributions !== [] ? array_map(static fn (array $contribution): string => $contribution['outcome'], $contributions)
+				: ($contract['mode'] === 'head_to_head' ? $this->outcomes($allParticipants, $contract['outcome_source'] ?? 'root_numeric') : []);
+			$doubleLoss = $contributions !== [] && array_values($outcomes) === ['loss', 'loss'];
 			foreach ($participants as $entryId => $participant) {
 				$opponent = $contract['mode'] === 'head_to_head' ? current(array_filter($allParticipants, static fn (int $id): bool => $id !== $entryId, ARRAY_FILTER_USE_KEY)) : null;
 				$facts = $this->facts($entryId, $participant, is_array($opponent) ? $opponent : null, $outcomes[$entryId] ?? null, $match);
+				if ($doubleLoss) $facts['has_score_pair'] = false;
 				if (!$this->scopeIncludes($scopeDefinition['filter'], $facts)) continue;
-				$award = $this->award($contract['awards'], $facts);
-				foreach ($metricDefinitions as $code => $definition) $this->accumulate($rows[$entryId]['metrics'], $code, $definition, $facts, $award, $rows[$entryId]['_ratios']);
+				$award = $this->matchAward($contract, $metricDefinitions, $contributions, $entryId, $participant, $facts);
+				// Points against: the award the opponent receives from the same match, under the same rules.
+				$opponentAward = '0';
+				if ($needsOpponentAward && is_array($opponent)) {
+					$opponentId = (int) $opponent['entry_id'];
+					$opponentFacts = $this->facts($opponentId, $opponent, $participant, $outcomes[$opponentId] ?? null, $match);
+					if ($doubleLoss) $opponentFacts['has_score_pair'] = false;
+					$opponentAward = $this->matchAward($contract, $metricDefinitions, $contributions, $opponentId, $opponent, $opponentFacts);
+				}
+				foreach ($metricDefinitions as $code => $definition) $this->accumulate($rows[$entryId]['metrics'], $code, $definition, $facts, $award, $rows[$entryId]['_ratios'], $opponentAward);
 			}
 		}
+		// A difference adjustment is applied after the difference is derived, kept apart from its operands
+		// (JL3 use_finally stored the goal difference independently of the score totals).
+		$differenceAdjustments = [];
 		foreach ($adjustments as $adjustment) {
 			$entryId = filter_var($adjustment['entry_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 			$metricCode = $adjustment['metric'] ?? null;
 			if ($entryId === false || !isset($rows[$entryId]) || !is_string($metricCode) || !isset($metricDefinitions[$metricCode])) throw new \InvalidArgumentException('Standings adjustment target is invalid.');
-			if (in_array($metricDefinitions[$metricCode]['operation'], ['difference', 'ratio', 'max_ratio'], true)) throw new \InvalidArgumentException('Derived standings metrics cannot be adjusted directly.');
+			if (in_array($metricDefinitions[$metricCode]['operation'], ['ratio', 'max_ratio'], true)) throw new \InvalidArgumentException('Ratio standings metrics cannot be adjusted directly.');
 			$value = StandingsDecimal::normalize((string) ($adjustment['value'] ?? ''));
+			if ($metricDefinitions[$metricCode]['operation'] === 'difference') {
+				$differenceAdjustments[$entryId][$metricCode] = StandingsDecimal::add($differenceAdjustments[$entryId][$metricCode] ?? '0', $value);
+				continue;
+			}
 			$rows[$entryId]['metrics'][$metricCode] = StandingsDecimal::add($rows[$entryId]['metrics'][$metricCode] ?? '0', $value);
 		}
 		foreach ($rows as &$row) foreach ($metricDefinitions as $code => $definition) {
-			if ($definition['operation'] === 'difference') $row['metrics'][$code] = StandingsDecimal::subtract($row['metrics'][$definition['left_metric']] ?? '0', $row['metrics'][$definition['right_metric']] ?? '0');
+			if ($definition['operation'] === 'difference') $row['metrics'][$code] = StandingsDecimal::add(StandingsDecimal::subtract($row['metrics'][$definition['left_metric']] ?? '0', $row['metrics'][$definition['right_metric']] ?? '0'), $differenceAdjustments[$row['id']][$code] ?? '0');
 			if ($definition['operation'] === 'ratio') $row['metrics'][$code] = ($row['metrics'][$definition['left_metric']] === null || $row['metrics'][$definition['right_metric']] === null) ? null : StandingsDecimal::divide($row['metrics'][$definition['left_metric']], $row['metrics'][$definition['right_metric']]);
 		}
 		unset($row);
@@ -101,7 +129,9 @@ final class StandingsCalculator
 		}
 		$clause = array_shift($ordering);
 		if (($clause['scope'] ?? 'overall') === 'head_to_head') {
-			if ($miniRows === null) {
+			// Partitions are subsets of the previous group. Reuse the cache
+			// unless this clause requires a new table for a smaller group.
+			if ($miniRows === null || (!empty($clause['recompute']) && count($miniRows) !== count($rows))) {
 				$ids = array_fill_keys(array_column($rows, 'id'), true);
 				$candidates = [];
 				foreach ($ids as $id => $_) $candidates += $matchIndex[$id] ?? [];
@@ -157,7 +187,39 @@ final class StandingsCalculator
 		if ($value !== null) $value = StandingsDecimal::normalize((string) $value);
 		$rank = $participant['result_rank'] ?? null;
 		if ($rank !== null && filter_var($rank, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) throw new \InvalidArgumentException('Participant result rank is invalid.');
-		return ['entry_id' => (int) $participant['entry_id'], 'root_value' => $value, 'result_rank' => $rank === null ? null : (int) $rank, 'status' => (string) ($participant['status'] ?? ''), 'slot' => (int) ($participant['slot'] ?? 0)];
+		return ['entry_id' => (int) $participant['entry_id'], 'root_value' => $value, 'match_bonus' => StandingsDecimal::normalize((string) ($participant['match_bonus'] ?? '0')), 'result_rank' => $rank === null ? null : (int) $rank, 'status' => (string) ($participant['status'] ?? ''), 'slot' => (int) ($participant['slot'] ?? 0)];
+	}
+
+	/** @return array<int,array{score:string,outcome:string,award:string}> */
+	private function contributions(mixed $input, array $participants): array
+	{
+		if (!is_array($input) || count($input) !== 2 || array_diff_key($participants, $input) !== []) {
+			throw new \InvalidArgumentException('Explicit standings contributions must cover both match participants.');
+		}
+		$normalized = [];
+		foreach ($input as $id => $contribution) {
+			if (!is_array($contribution) || count($contribution) !== 3
+				|| !in_array($contribution['outcome'] ?? null, ['win', 'draw', 'loss', 'unclassified'], true)) {
+				throw new \InvalidArgumentException('Explicit standings contribution is invalid.');
+			}
+			foreach (['score', 'award'] as $field) {
+				$value = $contribution[$field] ?? null;
+				if (!is_int($value) && !is_string($value)) throw new \InvalidArgumentException('Explicit standings scores and awards must be exact decimals.');
+				$contribution[$field] = StandingsDecimal::normalize($value);
+			}
+			$normalized[$id] = $contribution;
+		}
+		$outcomes = array_column($normalized, 'outcome');
+		$compatible = match ($outcomes[0]) {
+			'win' => ['loss', 'unclassified'],
+			'loss' => ['win', 'loss'],
+			'unclassified' => ['win'],
+			'draw' => ['draw'],
+		};
+		if (!in_array($outcomes[1], $compatible, true)) {
+			throw new \InvalidArgumentException('Explicit standings outcomes must agree for both match participants.');
+		}
+		return $normalized;
 	}
 
 	/** @param array<int,array<string,mixed>> $participants @return array<int,string> */
@@ -184,6 +246,16 @@ final class StandingsCalculator
 		return compact('entryId', 'participant', 'opponent', 'opponentId', 'outcome', 'segments', 'statistics');
 	}
 
+	/** Award of one participant, including an explicit contribution and its match bonus. */
+	private function matchAward(array $contract, array $metricDefinitions, array $contributions, int $entryId, array $participant, array $facts): string
+	{
+		$award = $contributions[$entryId]['award'] ?? $this->award($contract['awards'], $facts);
+		if (($metricDefinitions['match_bonus']['operation'] ?? null) === 'sum_match_bonus') {
+			$award = StandingsDecimal::add($award, $participant['match_bonus']);
+		}
+		return $award;
+	}
+
 	/** @param array<string,mixed> $awards @param array<string,mixed> $facts */
 	private function award(array $awards, array $facts): string
 	{
@@ -199,7 +271,7 @@ final class StandingsCalculator
 	}
 
 	/** @param array<string,?string> $metrics @param array<string,mixed> $definition @param array<string,mixed> $facts */
-	private function accumulate(array &$metrics, string $code, array $definition, array $facts, string $award, array &$ratios): void
+	private function accumulate(array &$metrics, string $code, array $definition, array $facts, string $award, array &$ratios, string $opponentAward = '0'): void
 	{
 		$operation = $definition['operation'];
 		if (in_array($operation, ['difference', 'ratio'], true)) return;
@@ -238,7 +310,8 @@ final class StandingsCalculator
 			'count_matches' => '1',
 			'count_outcome' => $facts['outcome'] === ($definition['outcome'] ?? null) ? '1' : '0',
 			'sum_root' => $this->perspectiveValue($facts, $definition['perspective'] ?? 'own'),
-			'sum_awards' => $award,
+			'sum_awards' => ($definition['perspective'] ?? 'own') === 'opponent' ? $opponentAward : $award,
+			'sum_match_bonus' => $facts['participant']['match_bonus'],
 			'sum_segment_values' => $this->segmentValue($facts, (string) ($definition['segment_code'] ?? ''), $definition['perspective'] ?? 'own', false),
 			'sum_segment_wins' => $this->segmentValue($facts, (string) ($definition['segment_code'] ?? ''), $definition['perspective'] ?? 'own', true),
 			'sum_statistic' => isset($facts['statistics'][$definition['statistic_code'] ?? '']) ? StandingsDecimal::normalize((string) $facts['statistics'][$definition['statistic_code']]) : '0',
@@ -277,6 +350,7 @@ final class StandingsCalculator
 		if ($type === 'always') return true;
 		if ($type === 'all') return !in_array(false, array_map(fn (array $item): bool => $this->condition($item, $facts), $condition['conditions']), true);
 		if ($type === 'any') return in_array(true, array_map(fn (array $item): bool => $this->condition($item, $facts), $condition['conditions']), true);
+		if ($type === 'score_pair' && ($facts['has_score_pair'] ?? true) === false) return false;
 		$actual = match ($type) {
 			'outcome' => $facts['outcome'],
 			'decision_segment' => array_column(

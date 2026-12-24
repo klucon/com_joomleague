@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extension type="module" client="site" method="upgrade">
+    <name>mod_joomleague_form</name>
+    <author>Ondřej Klučka (https://joomleague.eu)</author>
+    <creationDate>2026-10</creationDate>
+    <copyright>(C) 2026 Ondřej Klučka.</copyright>
+    <license>GNU General Public License version 2 or later</license>
+    <version>6.2.0-rc3</version>
+    <description>MOD_JOOMLEAGUE_FORM_XML_DESCRIPTION</description>
+    <namespace path="src">Joomleague\Module\Form</namespace>
+    <scriptfile>script.php</scriptfile>
+    <files><folder module="mod_joomleague_form">services</folder><folder>src</folder><folder>tmpl</folder><filename>script.php</filename><filename>README.md</filename><filename>LICENSE.txt</filename></files>
+    <media destination="mod_joomleague_form" folder="media"><folder>css</folder><folder>js</folder></media>
+    <languages><language tag="en-GB">language/en-GB/mod_joomleague_form.ini</language><language tag="en-GB">language/en-GB/mod_joomleague_form.sys.ini</language></languages>
+    <config><fields name="params">
+        <fieldset name="source" label="MOD_JOOMLEAGUE_FORM_SOURCE" addfieldprefix="Joomleague\Module\Form\Site\Field">
+            <field name="project_id" type="formsource" entity="project" required="true" default="0" label="MOD_JOOMLEAGUE_FORM_PROJECT" description="MOD_JOOMLEAGUE_FORM_PROJECT_DESC"><option value="0">JSELECT</option></field>
+            <field name="entry_id" type="formsource" entity="entry" required="true" default="0" label="MOD_JOOMLEAGUE_FORM_ENTRY" description="MOD_JOOMLEAGUE_FORM_ENTRY_DESC"><option value="0">JSELECT</option></field>
+            <field name="stage_id" type="formsource" entity="stage" default="0" label="MOD_JOOMLEAGUE_FORM_STAGE" description="MOD_JOOMLEAGUE_FORM_STAGE_DESC"><option value="0">JALL</option></field>
+            <field name="count" type="number" default="5" min="1" max="20" filter="integer" label="MOD_JOOMLEAGUE_FORM_COUNT" description="MOD_JOOMLEAGUE_FORM_COUNT_DESC"/>
+            <field name="scope" type="list" default="all" label="MOD_JOOMLEAGUE_FORM_SCOPE"><option value="all">JALL</option><option value="home">MOD_JOOMLEAGUE_FORM_HOME</option><option value="away">MOD_JOOMLEAGUE_FORM_AWAY</option></field>
+            <field name="order" type="list" default="oldest" label="MOD_JOOMLEAGUE_FORM_ORDER"><option value="oldest">MOD_JOOMLEAGUE_FORM_ORDER_OLDEST</option><option value="newest">MOD_JOOMLEAGUE_FORM_ORDER_NEWEST</option></field>
+        </fieldset>
+        <fieldset name="presentation" label="MOD_JOOMLEAGUE_FORM_PRESENTATION">
+            <field name="heading" type="text" default="" filter="string" maxlength="200" label="MOD_JOOMLEAGUE_FORM_HEADING" description="MOD_JOOMLEAGUE_FORM_HEADING_DESC"/>
+            <field name="show_context" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_SHOW_CONTEXT" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="orientation" type="list" default="horizontal" label="MOD_JOOMLEAGUE_FORM_ORIENTATION"><option value="horizontal">MOD_JOOMLEAGUE_FORM_HORIZONTAL</option><option value="vertical">MOD_JOOMLEAGUE_FORM_VERTICAL</option></field>
+            <field name="shape" type="list" default="circle" label="MOD_JOOMLEAGUE_FORM_SHAPE"><option value="circle">MOD_JOOMLEAGUE_FORM_CIRCLE</option><option value="square">MOD_JOOMLEAGUE_FORM_SQUARE</option></field>
+            <field name="size" type="number" default="40" min="32" max="64" filter="integer" label="MOD_JOOMLEAGUE_FORM_SIZE" description="MOD_JOOMLEAGUE_FORM_SIZE_DESC"/>
+            <field name="label_mode" type="list" default="short" label="MOD_JOOMLEAGUE_FORM_LABEL_MODE"><option value="short">MOD_JOOMLEAGUE_FORM_SHORT</option><option value="full">MOD_JOOMLEAGUE_FORM_FULL</option></field>
+            <field name="show_order" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_SHOW_ORDER" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="show_legend" type="radio" default="0" label="MOD_JOOMLEAGUE_FORM_SHOW_LEGEND" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="links" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_LINKS" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="show_empty" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_SHOW_EMPTY" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+        </fieldset>
+        <fieldset name="tooltip" label="MOD_JOOMLEAGUE_FORM_TOOLTIP">
+            <field name="tooltips" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_TOOLTIPS" description="MOD_JOOMLEAGUE_FORM_TOOLTIPS_DESC" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="tooltip_date" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_TOOLTIP_DATE" showon="tooltips:1" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="date_format" type="list" default="medium" label="MOD_JOOMLEAGUE_FORM_DATE_FORMAT" showon="tooltips:1"><option value="short">MOD_JOOMLEAGUE_FORM_DATE_SHORT</option><option value="medium">MOD_JOOMLEAGUE_FORM_DATE_MEDIUM</option><option value="long">MOD_JOOMLEAGUE_FORM_DATE_LONG</option></field>
+            <field name="tooltip_competition" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_TOOLTIP_COMPETITION" showon="tooltips:1" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="tooltip_stage" type="radio" default="0" label="MOD_JOOMLEAGUE_FORM_TOOLTIP_STAGE" showon="tooltips:1" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+            <field name="tooltip_decider" type="radio" default="1" label="MOD_JOOMLEAGUE_FORM_TOOLTIP_DECIDER" showon="tooltips:1" layout="joomla.form.field.radio.switcher"><option value="0">JNO</option><option value="1">JYES</option></field>
+        </fieldset>
+        <fieldset name="colors" label="MOD_JOOMLEAGUE_FORM_COLORS" description="MOD_JOOMLEAGUE_FORM_COLORS_DESC">
+            <field name="win_color" type="color" default="" label="MOD_JOOMLEAGUE_FORM_WIN_COLOR"/>
+            <field name="win_text_color" type="color" default="" label="MOD_JOOMLEAGUE_FORM_WIN_TEXT_COLOR"/>
+            <field name="draw_color" type="color" default="" label="MOD_JOOMLEAGUE_FORM_DRAW_COLOR"/>
+            <field name="draw_text_color" type="color" default="" label="MOD_JOOMLEAGUE_FORM_DRAW_TEXT_COLOR"/>
+            <field name="loss_color" type="color" default="" label="MOD_JOOMLEAGUE_FORM_LOSS_COLOR"/>
+            <field name="loss_text_color" type="color" default="" label="MOD_JOOMLEAGUE_FORM_LOSS_TEXT_COLOR"/>
+        </fieldset>
+        <fieldset name="advanced">
+            <field name="layout" type="modulelayout" label="JFIELD_ALT_LAYOUT_LABEL" validate="moduleLayout"/>
+            <field name="moduleclass_sfx" type="textarea" label="COM_MODULES_FIELD_MODULECLASS_SFX_LABEL" rows="3" validate="CssIdentifier"/>
+            <field name="cache" type="list" default="0" label="COM_MODULES_FIELD_CACHING_LABEL"><option value="1">JGLOBAL_USE_GLOBAL</option><option value="0">COM_MODULES_FIELD_VALUE_NOCACHING</option></field>
+            <field name="cache_time" type="number" default="300" min="1" label="COM_MODULES_FIELD_CACHE_TIME_LABEL"/>
+            <field name="cachemode" type="hidden" default="safeuri"/>
+        </fieldset>
+    </fields></config>
+</extension>

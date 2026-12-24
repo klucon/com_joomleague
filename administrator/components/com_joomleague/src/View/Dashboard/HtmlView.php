@@ -28,12 +28,15 @@ final class HtmlView extends BaseHtmlView
 
 	public string $clubScheduleDisplay = 'all';
 
+	public int $openMigrationTasks = 0;
+
 	public function display($tpl = null): void
 	{
 		$model = $this->getModel();
 		$this->installedVersion = $model->getInstalledVersion();
 		$this->overview = $model->getOverview();
 		$this->siteClub = $model->getSiteClub();
+		$this->openMigrationTasks = $model->getOpenMigrationTasks();
 
 		if ($this->siteClub !== null) {
 			$params = ComponentHelper::getParams('com_joomleague');

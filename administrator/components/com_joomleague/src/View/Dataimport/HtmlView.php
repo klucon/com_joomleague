@@ -12,10 +12,17 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Utility\Utility;
+use Joomla\Database\DatabaseInterface;
+use Joomleague\Component\Joomleague\Administrator\Service\RuntimeDataResetter;
 
 final class HtmlView extends BaseHtmlView
 {
 	public string $maxUploadSize;
+
+	public int $maxUploadBytes;
+
+	/** A migration package is imported only into an installation without JoomLeague data. */
+	public bool $empty;
 
 	public function display($tpl = null): void
 	{
@@ -23,9 +30,10 @@ final class HtmlView extends BaseHtmlView
 			throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'), 403);
 		}
 
-		$this->maxUploadSize = HTMLHelper::_('number.bytes', Utility::getMaxUploadSize());
+		$this->maxUploadBytes = (int) Utility::getMaxUploadSize();
+		$this->maxUploadSize = HTMLHelper::_('number.bytes', $this->maxUploadBytes);
+		$this->empty = (new RuntimeDataResetter(Factory::getContainer()->get(DatabaseInterface::class)))->isEmpty();
 		ToolbarHelper::title(Text::_('COM_JOOMLEAGUE_DATAIMPORT_TITLE'), 'upload');
-		ToolbarHelper::custom('dataimport.import', 'upload', '', 'COM_JOOMLEAGUE_DATAIMPORT_ACTION', false);
 		ToolbarHelper::link('index.php?option=com_joomleague&view=tools', 'JTOOLBAR_CLOSE', 'cancel');
 		parent::display($tpl);
 	}

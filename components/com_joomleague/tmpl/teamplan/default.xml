@@ -57,12 +57,12 @@
 			</field>
 			<field
 				name="order_desc"
-				type="radio"
-				default="0"
+				type="list"
+				default=""
 				label="COM_JOOMLEAGUE_TEAMPLAN_PARAMS_ORDER_DESC_LABEL"
 				description="COM_JOOMLEAGUE_TEAMPLAN_PARAMS_ORDER_DESC_DESC"
-				layout="joomla.form.field.radio.switcher"
 			>
+				<option value="">COM_JOOMLEAGUE_TEAMPLAN_PARAMS_ORDER_PROJECT_DEFAULT</option>
 				<option value="0">JNO</option>
 				<option value="1">JYES</option>
 			</field>

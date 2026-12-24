@@ -31,6 +31,7 @@ final class BracketModel extends BaseDatabaseModel
 		$input = Factory::getApplication()->getInput();
 		$this->setState('project_id', $input->getInt('project_id', 0));
 		$this->setState('stage_id', $input->getInt('stage_id', 0));
+		$this->setState('bracket_id', $input->getInt('bracket_id', 0));
 	}
 
 	/** @return array<string,mixed> */
@@ -68,6 +69,19 @@ final class BracketModel extends BaseDatabaseModel
 
 		if (!$project || !$targetStage) {
 			return ['error' => 'COM_JOOMLEAGUE_BRACKET_UNAVAILABLE'];
+		}
+		try {
+			$requested = (int) $this->getState('bracket_id');
+			if ($requested < 0) throw new \InvalidArgumentException('COM_JOOMLEAGUE_BRACKET_UNAVAILABLE');
+			$explicit = (new \Joomleague\Component\Joomleague\Site\Service\ExplicitBracketReader($db))->read((int)$projectId,(int)$stageId,$requested);
+			if ($explicit !== null) {
+				$presentation = \Joomleague\Component\Joomleague\Site\Service\BracketPresentation::forProject($db, (int) $projectId);
+				$presentation->load((int) $projectId, array_map(static fn(object $node): int => (int) ($node->entry_id ?? 0), $explicit['nodes']));
+				$explicit['level_headers'] = $presentation->levelHeaders((int) $projectId, (int) $stageId, count($explicit['levels']));
+				return $explicit + ['project'=>$project,'stage'=>$targetStage,'presentation'=>$presentation];
+			}
+		} catch (\InvalidArgumentException|\LengthException $error) {
+			return ['error'=>'COM_JOOMLEAGUE_BRACKET_UNAVAILABLE','project'=>$project];
 		}
 
 		$rounds = $db->setQuery(
@@ -266,7 +280,10 @@ final class BracketModel extends BaseDatabaseModel
 			$roundsOut[] = ['name' => (string) $round->name, 'in_target_stage' => $inTargetStage, 'items' => $itemsOut];
 		}
 
+		$presentation = \Joomleague\Component\Joomleague\Site\Service\BracketPresentation::forProject($db, (int) $projectId);
+		$presentation->load((int) $projectId, array_map(static fn(object $participant): int => (int) $participant->entry_id, $participants));
 		return [
+			'presentation' => $presentation,
 			'project' => $project,
 			'stage' => $targetStage,
 			'rounds' => $roundsOut,

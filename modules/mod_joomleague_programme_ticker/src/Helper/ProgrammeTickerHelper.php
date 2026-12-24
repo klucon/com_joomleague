@@ -38,7 +38,7 @@ final class ProgrammeTickerHelper
 				$from->toUnix(),
 				$to->toUnix(),
 				$config['sport_type_id'], $config['club_id'], $config['project_id'], $config['season_id'],
-				$config['stage_id'], $config['round_id'], $config['entry_id'], $config['venue_id']
+				$config['stage_id'], $config['round_id'], $config['entry_id'], $config['venue_id'], $config['favorite_project_id']
 			);
 		} catch (\Throwable $moduleFailure) { \Joomla\CMS\Log\Log::add('mod_joomleague_programme_ticker failure: ' . get_debug_type($moduleFailure), \Joomla\CMS\Log\Log::WARNING, 'com_joomleague.modules');
 			return ['error' => 'MOD_JOOMLEAGUE_PROGRAMME_TICKER_UNAVAILABLE', 'config' => $config];
@@ -64,7 +64,7 @@ final class ProgrammeTickerHelper
 					$templateByProject[$projectId] = [];
 				}
 			}
-			$item['show_detail'] = (bool) ($templateByProject[$projectId]['show_match_detail_button'] ?? true);
+			$item['show_detail'] = \Joomleague\Component\Joomleague\Domain\Service\MatchDetailVisibility::allows($templateByProject[$projectId], $item['participants'], (int) \Joomla\CMS\Component\ComponentHelper::getParams('com_joomleague')->get('site_club_id', 0));
 			$item['participant_count'] = count($item['participants']);
 			foreach ($item['participants'] as &$participant) $participant['image'] = \Joomleague\Component\Joomleague\Site\Service\MediaResolver::participantImage($participant);
 			unset($participant);

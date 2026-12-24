@@ -32,7 +32,9 @@ final class ClubModel extends AdminModel implements CurrentUserInterface
 
 	public function getForm($data = [], $loadData = true): Form|false
 	{
-		return $this->loadForm('com_joomleague.club', 'club', ['control' => 'jform', 'load_data' => $loadData]);
+		$form = $this->loadForm('com_joomleague.club', 'club', ['control' => 'jform', 'load_data' => $loadData]);
+		if ($form && !$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) $form->removeField('contact_email');
+		return $form;
 	}
 
 	protected function loadFormData(): array|object
@@ -40,10 +42,12 @@ final class ClubModel extends AdminModel implements CurrentUserInterface
 		$data = Factory::getApplication()->getUserState('com_joomleague.edit.club.data', []);
 
 		if ($data) {
+			if (!$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) unset($data['contact_email']);
 			return $data;
 		}
 
 		$data = $this->getItem();
+		if (!$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) unset($data->contact_email);
 
 		if ((int) ($data->id ?? 0) > 0) {
 			$history = (new OrganizationHistoryRepository($this->getDatabase()))->load('club', (int) $data->id);
@@ -72,6 +76,7 @@ final class ClubModel extends AdminModel implements CurrentUserInterface
 
 	public function save($data): bool
 	{
+		if (!$this->getCurrentUser()->authorise('core.admin', 'com_joomleague')) unset($data['contact_email']);
 		$isNew = (int) ($data['id'] ?? 0) === 0;
 		$createTeam = $isNew && (int) ($data['create_team'] ?? 0) === 1;
 		$createVenue = $isNew && (int) ($data['create_venue'] ?? 0) === 1;

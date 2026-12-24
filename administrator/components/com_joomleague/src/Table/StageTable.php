@@ -24,6 +24,31 @@ final class StageTable extends Table
 		$this->_trackAssets = false;
 	}
 
+	public function delete($pk = null)
+	{
+		$db = $this->getDatabase();
+		$id = (int) (is_array($pk) ? ($pk['id'] ?? 0) : ($pk ?? $this->id));
+		$db->transactionStart(true);
+		$statementGuard = null;
+		try {
+			$statementGuard = \Joomleague\Component\Joomleague\Administrator\Service\PostgresqlStatementGuard::attach($db);
+			$projectId = (int) $db->setQuery('SELECT project_id FROM ' . $db->quoteName($this->_tbl) . ' WHERE id = ' . $id)->loadResult();
+			(new \Joomleague\Component\Joomleague\Domain\Service\StandingsFreshnessState($db))->lockProject($projectId);
+			(new \Joomleague\Component\Joomleague\Administrator\Service\ProjectGroupLifecycle($db))->deleteGroups($projectId, $id);
+			if (!parent::delete($pk)) {
+				$db->transactionRollback(true);
+				return false;
+			}
+			$db->transactionCommit(true);
+			return true;
+		} catch (\Throwable $error) {
+			$db->transactionRollback(true);
+			throw $error;
+		} finally {
+			$statementGuard?->detach($db);
+		}
+	}
+
 	public function check(): bool
 	{
 		$this->project_id = (int) ($this->project_id ?? 0);
@@ -41,14 +66,38 @@ final class StageTable extends Table
 			$this->alias = OutputFilter::stringURLSafe($this->name);
 		}
 
-		if ($this->project_id < 1 || $this->name === ''
-			|| preg_match('/^[a-z][a-z0-9_]{0,99}$/', $this->code) !== 1
-			|| preg_match('/^[a-z][a-z0-9_]{0,99}$/', $this->stage_type) !== 1
-			|| !in_array($this->entry_selection_mode, ['inherit_project', 'explicit'], true)
-			|| ($this->sequence_number !== null && $this->sequence_number < 1)
-			|| !$this->validDate($this->start_date) || !$this->validDate($this->end_date)
-			|| ($this->start_date !== null && $this->end_date !== null && $this->end_date < $this->start_date)) {
-			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_VALUES_INVALID'));
+		if ($this->project_id < 1 || $this->name === '') {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_NAME_INVALID'));
+
+			return false;
+		}
+		if (preg_match('/^[a-z][a-z0-9_]{0,99}$/', $this->code) !== 1) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_CODE_INVALID'));
+
+			return false;
+		}
+		if (preg_match('/^[a-z][a-z0-9_]{0,99}$/', $this->stage_type) !== 1) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_TYPE_INVALID'));
+
+			return false;
+		}
+		if (!in_array($this->entry_selection_mode, ['inherit_project', 'explicit'], true)) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_ENTRY_MODE_INVALID'));
+
+			return false;
+		}
+		if ($this->sequence_number !== null && $this->sequence_number < 1) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_SEQUENCE_INVALID'));
+
+			return false;
+		}
+		if (!$this->validDate($this->start_date) || !$this->validDate($this->end_date)) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_DATE_INVALID'));
+
+			return false;
+		}
+		if ($this->start_date !== null && $this->end_date !== null && $this->end_date < $this->start_date) {
+			$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_DATE_ORDER_INVALID'));
 
 			return false;
 		}
@@ -105,7 +154,8 @@ final class StageTable extends Table
 				->bind(':parentId', $parentId, ParameterType::INTEGER);
 			$parent = $this->getDatabase()->setQuery($query)->loadObject();
 
-			if (!$parent || (int) $parent->project_id !== $this->project_id) {
+			// Bound identifiers can be returned as numeric strings by PDO drivers.
+			if (!$parent || (int) $parent->project_id !== (int) $this->project_id) {
 				$this->setError(Text::_('COM_JOOMLEAGUE_ERROR_STAGE_PARENT_INVALID'));
 
 				return false;
